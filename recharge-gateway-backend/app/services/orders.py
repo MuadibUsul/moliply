@@ -1000,7 +1000,40 @@ def fulfill_order(db: Session, order: Order) -> Order:
         missing = item.quantity - len(item.deliveries)
         if missing <= 0:
             continue
-        if item.delivery_type == DeliveryType.ACTIVATION_CODE:
+        if _is_relay_item(db, item):
+            from app.relay import accounting as relay_accounting
+
+            variant = db.get(ProductVariant, item.variant_id) if item.variant_id else None
+            # Convert item CNY unit price to USD credit (default ~7.2 CNY/USD, floor $5)
+            cny_per_usd = Decimal(str(runtime.get_float("crypto_cny_per_usd", settings.crypto_cny_per_usd) or 7.2))
+            if cny_per_usd <= 0:
+                cny_per_usd = Decimal("7.2")
+            credit_usd = (Decimal(item.unit_price) / cny_per_usd).quantize(Decimal("0.01"))
+            if credit_usd < Decimal("1.00"):
+                credit_usd = Decimal("1.00")
+            valid_days = max(30, int((variant.months if variant else 1) * 30))
+            for _ in range(missing):
+                _key_row, plaintext_key = relay_accounting.issue_relay_key(
+                    db,
+                    credit_limit_usd=credit_usd,
+                    label=f"{item.product_name} ({order.order_no})",
+                    owner_email=order.email,
+                    order_no=order.order_no,
+                    valid_days=valid_days,
+                )
+                payload_text = relay_accounting.format_delivery_payload(
+                    plaintext_key,
+                    credit_usd=credit_usd,
+                )
+                delivery = OrderDelivery(
+                    order_item_id=item.id,
+                    kind="RELAY_API_KEY",
+                    payload_enc=encrypt_text(payload_text),
+                )
+                db.add(delivery)
+                item.deliveries.append(delivery)
+                missing -= 1
+        elif item.delivery_type == DeliveryType.ACTIVATION_CODE:
             query = (
                 db.query(ActivationCode)
                 .filter(
@@ -1186,6 +1219,11 @@ def fulfill_order(db: Session, order: Order) -> Order:
 def _is_cce_item(db: Session, item: OrderItem) -> bool:
     product = db.get(Product, item.product_id)
     return bool(product and product.fulfillment_strategy == FulfillmentStrategy.CCE_ACCOUNT_KEY)
+
+
+def _is_relay_item(db: Session, item: OrderItem) -> bool:
+    product = db.get(Product, item.product_id)
+    return bool(product and product.fulfillment_strategy == FulfillmentStrategy.RELAY_API_KEY)
 
 
 def _is_jit_item(db: Session, item: OrderItem) -> bool:
@@ -1508,6 +1546,7 @@ def refund_and_revoke_order(
 
     disabled_codes = 0
     revoked_cce_keys = 0
+    revoked_relay_keys = 0
     for item in order.items:
         for delivery in item.deliveries:
             if delivery.kind == "ACTIVATION_CODE" and delivery.code_id:
@@ -1524,6 +1563,10 @@ def refund_and_revoke_order(
                 except Exception:  # noqa: BLE001
                     logger.warning("Failed to revoke CCE key for order %s", order.order_no, exc_info=False)
 
+    from app.relay import accounting as relay_accounting
+
+    revoked_relay_keys = relay_accounting.revoke_keys_by_order(db, order.order_no)
+
     order.status = OrderStatus.REFUNDED
     order.stock_pending = False
     db.add(order)
@@ -1533,11 +1576,20 @@ def refund_and_revoke_order(
             action="order.refund_and_revoke",
             entity_type="order",
             entity_id=order.order_no,
-            detail=f"codes_disabled={disabled_codes} cce_revoked={revoked_cce_keys} reason={reason[:120]}",
+            detail=f"codes_disabled={disabled_codes} cce_revoked={revoked_cce_keys} relay_revoked={revoked_relay_keys} reason={reason[:120]}",
             ip=ip,
         )
     )
     db.commit()
+    from app.services.alerts import send_ops_alert
+
+    send_ops_alert(
+        "订单退款并吊销权益",
+        f"订单 {order.order_no}（¥{order.amount:.2f}）已退款：禁用卡密 {disabled_codes}，吊销 CCE {revoked_cce_keys}，吊销中转 Key {revoked_relay_keys}。",
+        severity="warning",
+        dedup_key=f"refund:{order.order_no}",
+        cooldown_seconds=60,
+    )
     feishu.dispatch_event(
         "order.refunded",
         "MOLIPLY 订单退款并吊销权益",
@@ -1546,6 +1598,7 @@ def refund_and_revoke_order(
             "金额": f"¥{order.amount:.2f}",
             "禁用卡密": disabled_codes,
             "吊销 CCE 隧道": revoked_cce_keys,
+            "吊销中转 API Key": revoked_relay_keys,
             "原因": reason or "管理员退款吊销",
         },
         severity="warning",
@@ -1556,6 +1609,7 @@ def refund_and_revoke_order(
         "status": order.status.value,
         "disabled_codes": disabled_codes,
         "revoked_cce_keys": revoked_cce_keys,
+        "revoked_relay_keys": revoked_relay_keys,
     }
 
 

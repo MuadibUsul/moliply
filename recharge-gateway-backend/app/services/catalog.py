@@ -47,6 +47,8 @@ def available_sku_stock(db: Session, sku_type: SkuType | None, channel_mode: Cha
 
 
 def available_stock(db: Session, product: Product) -> int:
+    if product.fulfillment_strategy == FulfillmentStrategy.RELAY_API_KEY:
+        return 999
     if product.delivery_type.value == "ACTIVATION_CODE":
         skus = [variant.sku_type for variant in product.variants if variant.sku_type]
         if not skus:
@@ -75,6 +77,8 @@ def available_stock(db: Session, product: Product) -> int:
 
 def available_account_stock(db: Session, product: Product) -> int:
     """Stock of a credential product: finished accounts, JIT free pool, or ready CCE profiles."""
+    if product.fulfillment_strategy == FulfillmentStrategy.RELAY_API_KEY:
+        return 999
     if product.fulfillment_strategy == FulfillmentStrategy.CCE_ACCOUNT_KEY:
         from app.services.fulfillment import cce_delivery
 

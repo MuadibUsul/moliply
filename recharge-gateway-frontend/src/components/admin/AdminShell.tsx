@@ -44,6 +44,7 @@ const NAV_GROUPS = [
       { href: "/admin/channels", label: "渠道状态", icon: ServerCog },
       { href: "/admin/channels/supplier", label: "上游渠道", icon: PlugZap },
       { href: "/admin/claude", label: "Claude 号池", icon: KeyRound },
+      { href: "/admin/relay", label: "API 中转站", icon: Boxes },
     ],
   },
   {
@@ -65,6 +66,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/admin/channels": "渠道状态",
   "/admin/channels/supplier": "上游渠道",
   "/admin/claude": "Claude 高权重号池与自动交付",
+  "/admin/relay": "API 中转站（api.moliply.shop）",
   "/cce/ui": "Claude 账号",
   "/admin/settings": "系统设置",
 };

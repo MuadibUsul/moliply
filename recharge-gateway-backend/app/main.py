@@ -44,6 +44,7 @@ class _SecretRedactingFilter(logging.Filter):
         (_re.compile(r"\b(?:\d[ -]*?){13,19}\b"), "[REDACTED_PAN]"),
         (_re.compile(r"(Bearer\s+)[A-Za-z0-9._\-]{12,}", _re.IGNORECASE), r"\1[REDACTED_TOKEN]"),
         (_re.compile(r"sk-ant-[A-Za-z0-9_\-.]{10,}"), "[REDACTED_CLAUDE_KEY]"),
+        (_re.compile(r"sk-moliply-[A-Za-z0-9_\-]{10,}"), "[REDACTED_RELAY_KEY]"),
     )
 
     @classmethod
@@ -267,7 +268,8 @@ def brand() -> dict:
     }
 
 
-from app.api import admin_manage, auth, payments, public_redeem, sms, store  # noqa: E402
+from app.api import admin_manage, admin_relay, auth, payments, public_redeem, sms, store  # noqa: E402
+from app.relay import endpoints as relay_endpoints  # noqa: E402
 
 app.include_router(auth.router)
 app.include_router(store.router)
@@ -276,6 +278,8 @@ app.include_router(sms.router)
 app.include_router(payments.router)
 app.include_router(admin_manage.router)
 app.include_router(admin_manage.protected)
+app.include_router(admin_relay.router)
+app.include_router(relay_endpoints.router)
 
 # Claude account console (vendored under cce-console/). Mounted in-process so
 # operators manage it from the same admin session instead of a second login.

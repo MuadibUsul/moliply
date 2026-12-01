@@ -1,0 +1,13 @@
+# Caddy vhost snippet for api.moliply.shop (append to /opt/caddy/sites-enabled/30-moliply.caddy)
+# Requires DNS A record: api.moliply.shop -> 192.255.140.230
+api.moliply.shop {
+    encode zstd gzip
+    rewrite * /relay{uri}
+    reverse_proxy 172.18.0.1:18080 {
+        flush_interval -1
+        transport http {
+            read_timeout 300s
+            write_timeout 300s
+        }
+    }
+}
