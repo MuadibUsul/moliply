@@ -1,10 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from decimal import Decimal
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
 from app.api.deps import require_user
-from app.models import User
+from app.models import RelayApiKey, RelayUsageLog, User
 from app.schemas import (
     ChangePasswordRequest,
     ForgotPasswordRequest,
@@ -12,9 +16,138 @@ from app.schemas import (
     UserLoginRequest,
 )
 from app.security import create_user_token, limiter
-from app.services import accounts
+from app.services import accounts, oauth
 
 router = APIRouter(prefix="/api/v1/auth", tags=["customer-auth"])
+
+
+@router.get("/providers")
+def auth_providers() -> dict:
+    """Report which customer login providers (Google / GitHub / Email) are enabled."""
+    return oauth.provider_status()
+
+
+@router.post("/register", status_code=201)
+@limiter.limit(settings.login_rate_limit)
+def register(payload: UserLoginRequest, request: Request, db: Session = Depends(get_db)) -> dict:
+    try:
+        user = accounts.register_user(db, str(payload.email), payload.password)
+    except accounts.AccountError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    token, ttl = create_user_token(user)
+    return {
+        "token": token,
+        "expires_in": ttl,
+        "email": user.email,
+    }
+
+
+@router.get("/oauth/{provider}/start")
+def oauth_start(
+    provider: str,
+    request: Request,
+    next: str = Query(default="/orders"),
+) -> RedirectResponse:
+    base_url = settings.public_store_url.rstrip("/") or str(request.base_url).rstrip("/")
+    try:
+        url = oauth.build_authorize_url(provider, next_path=next, base_url=base_url)
+    except oauth.OAuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    return RedirectResponse(url=url, status_code=302)
+
+
+@router.get("/oauth/{provider}/callback")
+def oauth_callback(
+    provider: str,
+    request: Request,
+    code: str = Query(default=""),
+    state: str = Query(default=""),
+    error: str = Query(default=""),
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    base_url = settings.public_store_url.rstrip("/") or str(request.base_url).rstrip("/")
+    if error:
+        return RedirectResponse(
+            url=f"{base_url}/orders#oauth_error={quote(f'{provider} 登录已取消或被拒绝 ({error})')}",
+            status_code=302,
+        )
+    try:
+        st = oauth.verify_state(state, provider.strip().lower())
+        email = oauth.exchange_code_for_email(provider, code, base_url=base_url)
+        client_ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (
+            request.client.host if request.client else ""
+        )
+        user, _created = oauth.login_or_register_oauth_user(
+            db,
+            provider=provider.strip().lower(),
+            email=email,
+            client_ip=client_ip,
+        )
+        token, _ttl = create_user_token(user)
+        next_path = st["next"]
+        frag = f"oauth_token={quote(token)}&oauth_email={quote(user.email)}&oauth_provider={quote(provider)}"
+        return RedirectResponse(url=f"{base_url}{next_path}#{frag}", status_code=302)
+    except oauth.OAuthError as exc:
+        return RedirectResponse(
+            url=f"{base_url}/orders#oauth_error={quote(exc.message)}",
+            status_code=302,
+        )
+
+
+@router.get("/my-relay-keys")
+def my_relay_keys(user: User = Depends(require_user), db: Session = Depends(get_db)) -> dict:
+    """List the logged-in user's api.moliply.shop Relay API Keys and recent zero-content usage."""
+    keys = (
+        db.query(RelayApiKey)
+        .filter(RelayApiKey.owner_email == user.email)
+        .order_by(RelayApiKey.id.desc())
+        .all()
+    )
+    key_ids = [k.id for k in keys]
+    recent_logs = []
+    if key_ids:
+        rows = (
+            db.query(RelayUsageLog)
+            .filter(RelayUsageLog.api_key_id.in_(key_ids))
+            .order_by(RelayUsageLog.id.desc())
+            .limit(20)
+            .all()
+        )
+        recent_logs = [
+            {
+                "id": r.id,
+                "model": r.model,
+                "protocol": r.protocol,
+                "input_tokens": r.input_tokens,
+                "output_tokens": r.output_tokens,
+                "cache_read_tokens": r.cache_read_tokens,
+                "cost_usd": float(r.cost_usd),
+                "ttft_ms": r.ttft_ms,
+                "status_code": r.status_code,
+                "created_at": r.created_at.isoformat() + "Z",
+            }
+            for r in rows
+        ]
+    return {
+        "api_base": "https://api.moliply.shop",
+        "keys": [
+            {
+                "id": k.id,
+                "key_prefix": k.key_prefix,
+                "label": k.label,
+                "order_no": k.order_no,
+                "credit_limit_usd": float(k.credit_limit_usd),
+                "used_usd": float(k.used_usd),
+                "remaining_usd": float(max(Decimal("0"), Decimal(k.credit_limit_usd) - Decimal(k.used_usd))),
+                "rpm_limit": k.rpm_limit,
+                "status": k.status,
+                "expires_at": k.expires_at.isoformat() + "Z" if k.expires_at else None,
+                "created_at": k.created_at.isoformat() + "Z",
+            }
+            for k in keys
+        ],
+        "recent_logs": recent_logs,
+    }
 
 
 @router.post("/login")

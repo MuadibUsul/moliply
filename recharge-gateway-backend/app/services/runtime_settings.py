@@ -38,6 +38,8 @@ SECRET_KEYS = {
     "feishu_secret",
     "alert_telegram_bot_token",
     "alert_webhook_url",
+    "google_oauth_client_secret",
+    "github_oauth_client_secret",
     "smspool_api_key",
     "fivesim_api_key",
     "proxy_url",
@@ -240,6 +242,8 @@ ENV_DEFAULTS = {
     "feishu_low_stock_threshold": lambda: settings.feishu_low_stock_threshold,
     "feishu_mention_all": lambda: settings.feishu_mention_all,
     "alert_telegram_chat_id": lambda: __import__("os").environ.get("ALERT_TELEGRAM_CHAT_ID", ""),
+    "google_oauth_client_id": lambda: __import__("os").environ.get("GOOGLE_OAUTH_CLIENT_ID", ""),
+    "github_oauth_client_id": lambda: __import__("os").environ.get("GITHUB_OAUTH_CLIENT_ID", ""),
 }
 
 # Secrets also have environment defaults, read through settings attributes.
@@ -259,6 +263,8 @@ SECRET_ENV_DEFAULTS = {
     "feishu_secret": lambda: settings.feishu_secret,
     "alert_telegram_bot_token": lambda: __import__("os").environ.get("ALERT_TELEGRAM_BOT_TOKEN", ""),
     "alert_webhook_url": lambda: __import__("os").environ.get("ALERT_WEBHOOK_URL", ""),
+    "google_oauth_client_secret": lambda: __import__("os").environ.get("GOOGLE_OAUTH_CLIENT_SECRET", ""),
+    "github_oauth_client_secret": lambda: __import__("os").environ.get("GITHUB_OAUTH_CLIENT_SECRET", ""),
     "smspool_api_key": lambda: settings.smspool_api_key,
     "fivesim_api_key": lambda: settings.fivesim_api_key,
     "proxy_url": lambda: settings.proxy_url,

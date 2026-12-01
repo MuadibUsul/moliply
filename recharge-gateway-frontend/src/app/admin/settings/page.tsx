@@ -798,6 +798,31 @@ export default function AdminSettingsPage() {
           </div>
         </Section>
 
+        <Section
+          icon={ShieldCheck}
+          title="第三方快捷登录（Google / GitHub OAuth2）"
+          description="填写后前台登录页自动显示 Google / GitHub 一键登录按钮；未填写则自动隐藏，支持热更新生效。"
+        >
+          <div className="mb-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5 text-[11px] text-slate-400 space-y-1">
+            <div>
+              Google 回调地址：<code className="text-cyan-300">https://moliply.shop/api/v1/auth/oauth/google/callback</code>
+            </div>
+            <div>
+              GitHub 回调地址：<code className="text-cyan-300">https://moliply.shop/api/v1/auth/oauth/github/callback</code>
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Google OAuth Client ID">
+              <input value={text("google_oauth_client_id")} onChange={(event) => setValue("google_oauth_client_id", event.target.value)} className="admin-input w-full py-2.5" placeholder="xxxx.apps.googleusercontent.com" />
+            </Field>
+            {secretProps("google_oauth_client_secret", "Google OAuth Client Secret", data.secret_configured.google_oauth_client_secret)}
+            <Field label="GitHub OAuth Client ID">
+              <input value={text("github_oauth_client_id")} onChange={(event) => setValue("github_oauth_client_id", event.target.value)} className="admin-input w-full py-2.5" placeholder="Ov23li..." />
+            </Field>
+            {secretProps("github_oauth_client_secret", "GitHub OAuth Client Secret", data.secret_configured.github_oauth_client_secret)}
+          </div>
+        </Section>
+
         <Section icon={Settings2} title="SMS 自助接码渠道（Non-VoIP）" description="配置 SMSPool / 5sim 密钥与接码窗口，支持主备自动故障转移。">
           <div className="grid gap-3 sm:grid-cols-2">
             {secretProps("smspool_api_key", "SMSPool API Key", data.secret_configured.smspool_api_key)}

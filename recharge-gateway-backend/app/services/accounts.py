@@ -88,6 +88,40 @@ def find_user(db: Session, email: str) -> User | None:
     return db.query(User).filter(User.email == normalize_email(email)).first()
 
 
+def register_user(db: Session, email: str, password: str) -> User:
+    """Explicit customer account registration with duplicate & disposable email guard."""
+    normalized = normalize_email(email)
+    if not normalized or "@" not in normalized:
+        raise AccountError("INVALID_EMAIL", "请输入有效的邮箱地址", 400)
+    domain = normalized.rsplit("@", 1)[-1]
+    disposable_domains = {
+        "mailinator.com",
+        "guerrillamail.com",
+        "10minutemail.com",
+        "tempmail.com",
+        "yopmail.com",
+        "sharklasers.com",
+        "trashmail.com",
+    }
+    if domain in disposable_domains:
+        raise AccountError("DISPOSABLE_EMAIL_BLOCKED", "暂不支持使用一次性临时邮箱注册", 400)
+
+    if find_user(db, normalized) is not None:
+        raise AccountError("EMAIL_ALREADY_REGISTERED", "该邮箱已注册，请直接登录或找回密码", 409)
+
+    now = utcnow()
+    user = User(
+        email=normalized,
+        password_hash=hash_password(password),
+        token_version=0,
+        last_login_at=now,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
 def get_or_create_user(db: Session, email: str, password: str) -> tuple[User, bool]:
     """Authenticate an existing checkout account or create a new one.
 

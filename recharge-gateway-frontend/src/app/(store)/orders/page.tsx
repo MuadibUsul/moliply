@@ -20,6 +20,7 @@ import { AccountCredentialViewer } from "@/components/AccountCredentialViewer";
 import { BrandTile } from "@/components/BrandTile";
 import { CceBundleDownload } from "@/components/CceBundleDownload";
 import { CopyButton } from "@/components/CopyButton";
+import { OAuthButtons } from "@/components/OAuthButtons";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
   ApiError,
@@ -34,6 +35,18 @@ import { formatDateTime, formatMoney } from "@/lib/format";
 import type { Order, UserLoginResult } from "@/lib/types";
 
 type MyOrdersResponse = { email: string; items: Order[] };
+type MyRelayKey = {
+  id: number;
+  key_prefix: string;
+  label: string;
+  order_no: string;
+  credit_limit_usd: number;
+  used_usd: number;
+  remaining_usd: number;
+  rpm_limit: number;
+  status: string;
+};
+type MyRelayResponse = { api_base: string; keys: MyRelayKey[] };
 
 function OrdersContent() {
   const searchParams = useSearchParams();
@@ -43,11 +56,13 @@ function OrdersContent() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [authTab, setAuthTab] = useState<"login" | "register">("login");
   const [loginLoading, setLoginLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [booting, setBooting] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [relayKeys, setRelayKeys] = useState<MyRelayKey[]>([]);
   const [selectedNo, setSelectedNo] = useState<string | null>(null);
   const [resetMode, setResetMode] = useState(false);
   const [resetCode, setResetCode] = useState("");
@@ -59,8 +74,12 @@ function OrdersContent() {
     setLoading(true);
     setError(null);
     try {
-      const data = await api<MyOrdersResponse>("/api/v1/store/my/orders");
+      const [data, relayRes] = await Promise.all([
+        api<MyOrdersResponse>("/api/v1/store/my/orders"),
+        api<MyRelayResponse>("/api/v1/auth/my-relay-keys").catch(() => ({ api_base: "https://api.moliply.shop", keys: [] })),
+      ]);
       setOrders(data.items);
+      setRelayKeys(relayRes.keys || []);
       setEmail(data.email);
       setUserEmail(data.email);
       setSelectedNo((current) => {
@@ -73,8 +92,9 @@ function OrdersContent() {
         clearUserToken();
         setToken(null);
         setOrders([]);
+        setRelayKeys([]);
         setSelectedNo(null);
-        setError("登录已失效，请重新输入邮箱和密码");
+        setError("登录已失效，请重新登录");
       } else {
         setError((err as Error).message);
       }
@@ -84,6 +104,30 @@ function OrdersContent() {
   }, [requestedOrder]);
 
   useEffect(() => {
+    // Capture OAuth2 callback fragment (`#oauth_token=...`) safely without leaving JWT in address bar.
+    if (typeof window !== "undefined" && window.location.hash) {
+      const hashParams = new URLSearchParams(window.location.hash.slice(1));
+      const oauthToken = hashParams.get("oauth_token");
+      const oauthEmail = hashParams.get("oauth_email");
+      const oauthError = hashParams.get("oauth_error");
+      if (oauthToken || oauthError) {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+      if (oauthError) {
+        setError(oauthError);
+      }
+      if (oauthToken) {
+        setUserToken(oauthToken);
+        if (oauthEmail) {
+          setUserEmail(oauthEmail);
+          setEmail(oauthEmail);
+        }
+        setToken(oauthToken);
+        void loadOrders().finally(() => setBooting(false));
+        return;
+      }
+    }
+
     const savedEmail = getUserEmail();
     if (savedEmail) setEmail(savedEmail);
     const savedToken = getUserToken();
@@ -98,13 +142,18 @@ function OrdersContent() {
   async function login(event: React.FormEvent) {
     event.preventDefault();
     if (!email.trim() || !password) {
-      setError("请输入下单时填写的邮箱和密码");
+      setError("请输入邮箱和密码");
+      return;
+    }
+    if (authTab === "register" && password.length < 8) {
+      setError("注册密码至少需要 8 位");
       return;
     }
     setLoginLoading(true);
     setError(null);
     try {
-      const data = await api<UserLoginResult>("/api/v1/auth/login", {
+      const endpoint = authTab === "register" ? "/api/v1/auth/register" : "/api/v1/auth/login";
+      const data = await api<UserLoginResult>(endpoint, {
         method: "POST",
         body: { email: email.trim(), password },
       });
@@ -217,9 +266,36 @@ function OrdersContent() {
                     : "下单时填写的邮箱与密码就是你的订单账户。登录后可查看交付内容、充值进度与售后记录。"}
                 </p>
                 {!resetMode ? (
-                  <form onSubmit={login} className="mt-5 space-y-3">
+                  <>
+                    <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.06] bg-white/[0.02] p-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthTab("login");
+                          setError(null);
+                        }}
+                        className={`rounded-lg py-1.5 text-xs font-medium transition ${
+                          authTab === "login" ? "bg-brand-500/20 text-brand-200" : "text-slate-400 hover:text-slate-200"
+                        }`}
+                      >
+                        邮箱登录
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthTab("register");
+                          setError(null);
+                        }}
+                        className={`rounded-lg py-1.5 text-xs font-medium transition ${
+                          authTab === "register" ? "bg-brand-500/20 text-brand-200" : "text-slate-400 hover:text-slate-200"
+                        }`}
+                      >
+                        注册新账号
+                      </button>
+                    </div>
+                    <form onSubmit={login} className="mt-4 space-y-3">
                     <div>
-                      <label htmlFor="login-email" className="mb-2 block text-[11px] text-slate-400">下单邮箱</label>
+                      <label htmlFor="login-email" className="mb-2 block text-[11px] text-slate-400">邮箱地址</label>
                       <div className="relative">
                         <Mail size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
                         <input
@@ -235,18 +311,22 @@ function OrdersContent() {
                     </div>
                     <div>
                       <div className="mb-2 flex items-center justify-between">
-                        <label htmlFor="login-password" className="block text-[11px] text-slate-400">订单密码</label>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setResetMode(true);
-                            setError(null);
-                            setResetHint(null);
-                          }}
-                          className="text-[11px] text-brand-300 hover:text-brand-200"
-                        >
-                          忘记密码？
-                        </button>
+                        <label htmlFor="login-password" className="block text-[11px] text-slate-400">
+                          {authTab === "register" ? "设置密码（至少 8 位）" : "账户密码"}
+                        </label>
+                        {authTab === "login" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetMode(true);
+                              setError(null);
+                              setResetHint(null);
+                            }}
+                            className="text-[11px] text-brand-300 hover:text-brand-200"
+                          >
+                            忘记密码？
+                          </button>
+                        )}
                       </div>
                       <div className="relative">
                         <KeyRound size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
@@ -255,9 +335,9 @@ function OrdersContent() {
                           type={showPassword ? "text" : "password"}
                           value={password}
                           onChange={(event) => setPassword(event.target.value)}
-                          placeholder="下单时设置的密码"
+                          placeholder={authTab === "register" ? "至少 8 位密码" : "下单或注册时设置的密码"}
                           className="field pl-10 pr-11"
-                          autoComplete="current-password"
+                          autoComplete={authTab === "register" ? "new-password" : "current-password"}
                         />
                         <button
                           type="button"
@@ -275,10 +355,20 @@ function OrdersContent() {
                       </p>
                     )}
                     <button type="submit" disabled={loginLoading} className="btn-primary w-full">
-                      {loginLoading ? "正在登录..." : "登录并查看订单"}
+                      {loginLoading
+                        ? authTab === "register"
+                          ? "正在注册..."
+                          : "正在登录..."
+                        : authTab === "register"
+                          ? "注册并登录"
+                          : "登录并查看订单"}
                       {!loginLoading && <ArrowRight size={15} />}
                     </button>
                   </form>
+                  <div className="mt-4">
+                    <OAuthButtons nextPath="/orders" />
+                  </div>
+                  </>
                 ) : (
                   <form onSubmit={submitPasswordReset} className="mt-5 space-y-3">
                     <div>
@@ -382,6 +472,32 @@ function OrdersContent() {
                 <div className="mt-4 rounded-lg border border-white/[0.05] bg-white/[0.02] p-3 text-[10px] leading-5 text-slate-600">
                   交付内容只对登录账户可见。请勿把订单密码告诉他人。
                 </div>
+                {relayKeys.length > 0 && (
+                  <div className="mt-4 space-y-2.5 border-t border-white/[0.06] pt-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-slate-200">我的 API 中转额度</span>
+                      <CopyButton value="https://api.moliply.shop" label="复制接口地址" />
+                    </div>
+                    {relayKeys.map((rk) => {
+                      const pct = rk.credit_limit_usd > 0 ? Math.min(100, Math.round((rk.used_usd / rk.credit_limit_usd) * 100)) : 0;
+                      return (
+                        <div key={rk.id} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 text-[11px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <code className="font-mono text-slate-200">{rk.key_prefix}…</code>
+                            <span className={rk.status === "ACTIVE" ? "text-emerald-300" : "text-slate-500"}>{rk.status}</span>
+                          </div>
+                          <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-400">
+                            <span>剩余 ${rk.remaining_usd.toFixed(2)}</span>
+                            <span>已用 ${rk.used_usd.toFixed(2)} / ${rk.credit_limit_usd.toFixed(2)}</span>
+                          </div>
+                          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                            <div className="h-full rounded-full bg-brand-400" style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </>
             )}
           </section>
