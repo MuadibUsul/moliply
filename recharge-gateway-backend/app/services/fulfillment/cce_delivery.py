@@ -615,6 +615,9 @@ def pool_overview() -> dict[str, Any]:
                         "vcc_issuer": data.get("vcc_issuer") or {},
                         "clients": data.get("clients") or [],
                         "worker": data.get("worker") or {},
+                        "telemetry": data.get("telemetry") or {},
+                        "nodes": data.get("nodes") or {},
+                        "failovers_total": int(data.get("failovers_total", 0)),
                     }
         except Exception:  # noqa: BLE001
             pass

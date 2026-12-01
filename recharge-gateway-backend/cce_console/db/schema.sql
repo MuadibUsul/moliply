@@ -99,3 +99,53 @@ CREATE TABLE IF NOT EXISTS account_jobs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_account_jobs_stage ON account_jobs(stage);
+
+-- Logical Seat -> Physical Profile hot failover audit trail.
+CREATE TABLE IF NOT EXISTS seat_failovers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    card_key TEXT NOT NULL,
+    from_profile_id TEXT NOT NULL,
+    to_profile_id TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT 'manual',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_seat_failovers_key ON seat_failovers(card_key);
+
+-- Zero-trust 1-Key-1-Device ephemeral session lease registry.
+CREATE TABLE IF NOT EXISTS ephemeral_leases (
+    card_key TEXT PRIMARY KEY,
+    device_hash TEXT NOT NULL,
+    jti TEXT NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Sticky egress health matrix: same-region backup proxies per profile.
+CREATE TABLE IF NOT EXISTS egress_backups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id TEXT NOT NULL,
+    proxy_url TEXT NOT NULL,
+    expected_ip TEXT NOT NULL,
+    region TEXT NOT NULL DEFAULT 'us',
+    rtt_ms REAL,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    last_checked_at TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(profile_id) REFERENCES profiles(profile_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_egress_backups_profile ON egress_backups(profile_id);
+
+-- Multi-region Edge Node federation registry.
+CREATE TABLE IF NOT EXISTS edge_nodes (
+    node_id TEXT PRIMARY KEY,
+    region TEXT NOT NULL,
+    endpoint TEXT NOT NULL,
+    capacity INTEGER NOT NULL DEFAULT 50,
+    active_profiles INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'online',
+    last_heartbeat_at TIMESTAMP NOT NULL,
+    meta_json TEXT NOT NULL DEFAULT '{}',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);

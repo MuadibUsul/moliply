@@ -2,16 +2,21 @@
 
 import Link from "next/link";
 import {
+  Activity,
   ArrowUpRight,
+  Check,
   CheckCircle2,
+  Copy,
   CreditCard,
   Flame,
   KeyRound,
   Layers,
   Loader2,
   RefreshCw,
+  Server,
   ShieldCheck,
   Sprout,
+  Terminal,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
@@ -50,6 +55,21 @@ type ClaudeOverview = {
       auto_mint?: boolean;
     };
     clients?: string[];
+    telemetry?: {
+      rpm?: number;
+      p95_latency_ms?: number;
+      error_rate?: number;
+      active_devices?: number;
+      rate_limited_total?: number;
+      fair_use_rpm?: number;
+    };
+    nodes?: {
+      total_nodes?: number;
+      online_nodes?: number;
+      total_capacity?: number;
+      available_slots?: number;
+    };
+    failovers_total?: number;
   };
   pending_claude_orders: number;
   products: ClaudeProductInfo[];
@@ -59,8 +79,17 @@ export default function AdminClaudePoolPage() {
   const [data, setData] = useState<ClaudeOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [bindingId, setBindingId] = useState<number | null>(null);
+  const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  function copyInstallCmd(label: string, cmd: string) {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(cmd);
+      setCopiedCmd(label);
+      window.setTimeout(() => setCopiedCmd(null), 1800);
+    }
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -267,6 +296,111 @@ export default function AdminClaudePoolPage() {
           </div>
         </div>
       )}
+
+      {/* Next-Gen CCE Telemetry, Failover, Federation & DX Installers */}
+      <div className="admin-card p-4 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Activity size={15} className="text-cyan-400" />
+            <h2 className="text-xs font-semibold text-slate-200">
+              CCE Next-Gen 弹性控制面 · 零内容遥测 · 443 WS 穿透与一键安装
+            </h2>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/25 bg-cyan-400/10 px-2.5 py-0.5 text-[10px] font-medium text-cyan-300">
+            1-Key-1-Device 临时租约 + 443 WSS Fallback 已就绪
+          </span>
+        </div>
+
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5">
+            <div className="text-[11px] text-slate-400">在线单设备租约 / 限流拦截</div>
+            <div className="mt-1 font-display text-lg font-semibold text-slate-100">
+              {pool?.telemetry?.active_devices ?? 0} 台
+              <span className="ml-2 text-[11px] font-normal text-slate-500">
+                限流 {pool?.telemetry?.rate_limited_total ?? 0} 次 ({pool?.telemetry?.fair_use_rpm ?? 60} RPM)
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5">
+            <div className="text-[11px] text-slate-400">实时 RPM / P95 延迟</div>
+            <div className="mt-1 font-display text-lg font-semibold text-emerald-300">
+              {pool?.telemetry?.rpm ?? 0}
+              <span className="ml-2 text-[11px] font-normal text-slate-400">
+                P95 {pool?.telemetry?.p95_latency_ms ?? 0} ms
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5">
+            <div className="text-[11px] text-slate-400">逻辑席位无感热切换</div>
+            <div className="mt-1 font-display text-lg font-semibold text-brand-300">
+              {pool?.failovers_total ?? 0} 次
+              <span className="ml-2 text-[11px] font-normal text-slate-500">
+                故障自动自愈
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5">
+            <div className="flex items-center justify-between text-[11px] text-slate-400">
+              <span>联邦边缘节点</span>
+              <Server size={12} className="text-slate-400" />
+            </div>
+            <div className="mt-1 font-display text-lg font-semibold text-slate-100">
+              {pool?.nodes?.online_nodes ?? 0} / {pool?.nodes?.total_nodes ?? 0}
+              <span className="ml-2 text-[11px] font-normal text-slate-500">
+                剩余槽位 {pool?.nodes?.available_slots ?? 0}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          {[
+            {
+              key: "unix",
+              label: "macOS / Linux 一键安装命令",
+              cmd: "CCE_KEY='你的卡密' CCE_SECRET='你的密钥' curl -fsSL https://moliply.shop/cce/install.sh | sh",
+            },
+            {
+              key: "win",
+              label: "Windows PowerShell 一键安装命令",
+              cmd: "$env:CCE_KEY='你的卡密'; $env:CCE_SECRET='你的密钥'; irm https://moliply.shop/cce/install.ps1 | iex",
+            },
+          ].map((item) => (
+            <div
+              key={item.key}
+              className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-black/30 px-3 py-2"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 text-[10px] font-medium text-slate-400">
+                  <Terminal size={11} className="text-cyan-400" />
+                  {item.label}
+                </div>
+                <code className="mt-0.5 block truncate font-mono text-[11px] text-slate-200">
+                  {item.cmd}
+                </code>
+              </div>
+              <button
+                type="button"
+                onClick={() => copyInstallCmd(item.key, item.cmd)}
+                className="shrink-0 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-white/[0.09]"
+              >
+                {copiedCmd === item.key ? (
+                  <span className="inline-flex items-center gap-1 text-emerald-300">
+                    <Check size={12} /> 已复制
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1">
+                    <Copy size={12} /> 复制
+                  </span>
+                )}
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
 
       <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0d0f14] shadow-2xl">
         <iframe

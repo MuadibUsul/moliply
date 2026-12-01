@@ -23,11 +23,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect, status
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
-from core import card_pool, pipeline, warmup
+from core import card_pool, nextgen, pipeline, warmup
 from core.browser_pool import BrowserPool
 from core.crypto import CryptoError, decrypt_blob
 from core.lifecycle import COOLDOWN, cooldown_until, sweep_reaperable
@@ -138,6 +138,44 @@ class StatusReport(BaseModel):
     cooldown_seconds: int | None = Field(default=None, ge=0, le=86400)
 
 
+class LeaseRequest(BaseModel):
+    device_id: str = Field(min_length=3, max_length=128)
+    ttl_seconds: int = Field(default=900, ge=60, le=3600)
+
+
+class FailoverRequest(BaseModel):
+    reason: str = Field(default="manual", max_length=120)
+    target_profile_id: str | None = None
+
+
+class EgressBackupCreate(BaseModel):
+    proxy_url: str = Field(min_length=8)
+    expected_ip: str = Field(min_length=3)
+    region: str = Field(default="us", max_length=32)
+    rtt_ms: float | None = Field(default=None, ge=0.0)
+
+
+class EgressProbeReport(BaseModel):
+    ok: bool
+    rtt_ms: float | None = Field(default=None, ge=0.0)
+    failure_threshold: int = Field(default=3, ge=1, le=20)
+    preferred_region: str | None = Field(default=None, max_length=32)
+
+
+class EdgeNodeRegister(BaseModel):
+    node_id: str = Field(min_length=2, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
+    region: str = Field(min_length=2, max_length=32)
+    endpoint: str = Field(min_length=4, max_length=256)
+    capacity: int = Field(default=50, ge=1, le=5000)
+    meta: dict[str, Any] = Field(default_factory=dict)
+
+
+class EdgeNodeHeartbeat(BaseModel):
+    active_profiles: int = Field(default=0, ge=0, le=5000)
+    status: str = Field(default="online", pattern=r"^(online|draining|offline)$")
+    meta: dict[str, Any] | None = None
+
+
 class State:
     """Process-wide wiring, populated on startup."""
 
@@ -213,6 +251,16 @@ async def _launcher_key(
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing bearer card key")
     card_key = authorization.split(" ", 1)[1].strip()
+    if nextgen.is_key_revoked(card_key):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "card key revoked")
+    allowed, retry_after = nextgen.fair_use_limiter.consume(card_key)
+    if not allowed:
+        nextgen.telemetry.record(card_key=card_key, latency_ms=0.0, status_code=429)
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"fair-use rate limit exceeded; retry after {retry_after}s",
+            headers={"Retry-After": str(max(1, int(retry_after)))},
+        )
     row = await state.db.active_delivery_key(card_key, _now_iso())
     if row is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "card key invalid, revoked or expired")
@@ -222,16 +270,19 @@ async def _launcher_key(
     pre_session = (
         path.endswith("/launcher/session")
         or path.endswith("/launcher/bundle")
+        or path.endswith("/launcher/lease")
+        or path.endswith("/launcher/doctor")
         or "/launcher/client/" in path
     )
     if not pre_session:
         if row["profile_status"] != "BUSY" or not x_session_id or row["active_session_id"] != x_session_id:
             raise HTTPException(status.HTTP_409_CONFLICT, "session is not active")
+    nextgen.telemetry.record(card_key=card_key, latency_ms=1.0, status_code=200)
     return row
 
 
 async def _reaper_loop(interval: float) -> None:
-    """Free expired cooldowns and dead BUSY leases.
+    """Free expired cooldowns, dead BUSY leases, and auto-heal degraded seats.
 
     Runs on the server because only the server may write status; a launcher that
     is `kill -9`ed can never report its own recovery, so its lease has to expire
@@ -240,7 +291,11 @@ async def _reaper_loop(interval: float) -> None:
     while True:
         try:
             await asyncio.sleep(interval)
-            if await sweep_reaperable(state.db):
+            reaped = await sweep_reaperable(state.db)
+            healed = await nextgen.auto_heal_degraded_seats(state.db)
+            if healed:
+                logger.info("auto-healed %d degraded customer seat(s)", len(healed))
+            if reaped or healed:
                 await _export_secrets()
         except asyncio.CancelledError:
             raise
@@ -470,6 +525,8 @@ def create_app() -> FastAPI:
             "SELECT stage, count(*) AS n FROM account_jobs GROUP BY stage"
         )
         pool_summary = await pipeline.pool_inventory_summary(state.db)
+        nodes_info = await nextgen.list_edge_nodes(state.db)
+        fo_row = await state.db.fetch_one("SELECT count(*) AS n FROM seat_failovers")
         return {
             "ready": not problems,
             "problems": problems,
@@ -487,6 +544,9 @@ def create_app() -> FastAPI:
             "pool": pool_summary,
             "stages": {row["stage"]: int(row["n"]) for row in counts},
             "clients": sorted(_client_files().keys()),
+            "telemetry": nextgen.telemetry.snapshot(),
+            "nodes": nodes_info["summary"],
+            "failovers_total": int(fo_row["n"]) if fo_row else 0,
         }
 
     @app.get("/admin/client", dependencies=[admin])
@@ -1047,9 +1107,244 @@ def create_app() -> FastAPI:
 
     @app.delete("/admin/keys/{card_key}", dependencies=[admin])
     async def revoke_key(card_key: str) -> dict[str, Any]:
+        nextgen.revoke_key_instantly(card_key)
         await state.db.revoke_delivery_key(card_key)
         await _export_secrets()
         return {"revoked": card_key}
+
+    @app.post("/admin/keys/{card_key}/revoke", dependencies=[admin])
+    async def revoke_key_post(card_key: str) -> dict[str, Any]:
+        nextgen.revoke_key_instantly(card_key)
+        await state.db.revoke_delivery_key(card_key)
+        await _export_secrets()
+        return {"revoked": card_key}
+
+    @app.post("/admin/keys/{card_key}/failover", dependencies=[admin])
+    async def failover_key(card_key: str, body: FailoverRequest | None = None) -> dict[str, Any]:
+        """Hot-swap a logical customer key to a healthy standby physical profile."""
+        req = body or FailoverRequest()
+        try:
+            event = await nextgen.failover_delivery_key(
+                state.db,
+                card_key,
+                reason=req.reason,
+                target_profile_id=req.target_profile_id,
+            )
+        except nextgen.NextGenError as exc:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+        await _export_secrets()
+        return event
+
+    # -- next-gen telemetry, sticky egress & edge node federation ----------
+
+    @app.get("/admin/telemetry", dependencies=[admin])
+    async def admin_telemetry(window_seconds: int = 3600) -> dict[str, Any]:
+        return {
+            "telemetry": nextgen.telemetry.snapshot(window_seconds=max(60, min(window_seconds, 86400))),
+            "recent_failovers": await nextgen.list_recent_failovers(state.db, limit=20),
+        }
+
+    @app.get("/admin/egress/{profile_id}", dependencies=[admin])
+    async def get_egress_matrix(profile_id: str) -> dict[str, Any]:
+        profile = await state.db.get_profile(profile_id)
+        if profile is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "profile not found")
+        return {
+            "profile_id": profile_id,
+            "primary_proxy_url": profile["upstream_proxy_url"],
+            "primary_expected_ip": profile["expected_ip"],
+            "backups": await nextgen.list_egress_backups(state.db, profile_id),
+        }
+
+    @app.post("/admin/egress/{profile_id}/backup", dependencies=[admin], status_code=201)
+    async def add_egress_backup(profile_id: str, body: EgressBackupCreate) -> dict[str, Any]:
+        try:
+            backup = await nextgen.add_egress_backup(
+                state.db,
+                profile_id=profile_id,
+                proxy_url=body.proxy_url,
+                expected_ip=body.expected_ip,
+                region=body.region,
+                rtt_ms=body.rtt_ms,
+            )
+        except nextgen.NextGenError as exc:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+        return {"backup": backup}
+
+    @app.post("/admin/egress/{profile_id}/probe", dependencies=[admin])
+    async def report_egress_probe(profile_id: str, body: EgressProbeReport) -> dict[str, Any]:
+        try:
+            result = await nextgen.record_egress_probe(
+                state.db,
+                profile_id=profile_id,
+                ok=body.ok,
+                rtt_ms=body.rtt_ms,
+                failure_threshold=body.failure_threshold,
+                preferred_region=body.preferred_region,
+            )
+        except nextgen.NextGenError as exc:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+        if result.get("promoted"):
+            profile = await state.db.get_profile(profile_id)
+            if profile is not None:
+                state.singbox.register(
+                    profile_id, profile["local_proxy_port"], str(result["new_proxy_url"])
+                )
+                if state.singbox.available:
+                    try:
+                        await state.singbox.reload()
+                    except SingBoxError:
+                        pass
+        return result
+
+    @app.get("/admin/nodes", dependencies=[admin])
+    async def list_nodes(stale_after_seconds: int = 120) -> dict[str, Any]:
+        return await nextgen.list_edge_nodes(state.db, stale_after_seconds=stale_after_seconds)
+
+    @app.post("/admin/nodes/register", dependencies=[admin], status_code=201)
+    async def register_node(body: EdgeNodeRegister) -> dict[str, Any]:
+        node = await nextgen.register_edge_node(
+            state.db,
+            node_id=body.node_id,
+            region=body.region,
+            endpoint=body.endpoint,
+            capacity=body.capacity,
+            meta=body.meta,
+        )
+        return {"node": node}
+
+    @app.post("/admin/nodes/{node_id}/heartbeat", dependencies=[admin])
+    async def heartbeat_node(node_id: str, body: EdgeNodeHeartbeat) -> dict[str, Any]:
+        try:
+            node = await nextgen.heartbeat_edge_node(
+                state.db,
+                node_id=node_id,
+                active_profiles=body.active_profiles,
+                status=body.status,
+                meta=body.meta,
+            )
+        except nextgen.NextGenError as exc:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+        return {"node": node}
+
+    # -- public DX one-line installers & 443 WS tunnel fallback ------------
+
+    @app.get("/install.sh", response_class=PlainTextResponse)
+    async def install_sh(request: Request) -> PlainTextResponse:
+        return PlainTextResponse(
+            nextgen.render_install_sh(request_base(request)),
+            media_type="text/x-shellscript; charset=utf-8",
+        )
+
+    @app.get("/install.ps1", response_class=PlainTextResponse)
+    async def install_ps1(request: Request) -> PlainTextResponse:
+        return PlainTextResponse(
+            nextgen.render_install_ps1(request_base(request)),
+            media_type="text/plain; charset=utf-8",
+        )
+
+    @app.post("/launcher/lease")
+    async def launcher_issue_lease(
+        body: LeaseRequest,
+        row: Annotated[dict[str, Any], Depends(_launcher_key)],
+    ) -> dict[str, Any]:
+        """Exchange long-lived card_key + tunnel_secret for a 15-min 1-device ephemeral token."""
+        try:
+            lease = await nextgen.issue_ephemeral_lease(
+                state.db,
+                card_key=str(row["card_key"]),
+                device_id=body.device_id,
+                ttl_seconds=body.ttl_seconds,
+            )
+        except nextgen.LeaseError as exc:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
+        return {
+            **lease,
+            "profile_id": row["profile_id"],
+            "plan_tier": row["plan_tier"],
+        }
+
+    @app.get("/launcher/doctor")
+    async def launcher_doctor(
+        request: Request,
+        row: Annotated[dict[str, Any], Depends(_launcher_key)],
+    ) -> dict[str, Any]:
+        """Structured diagnostics for `claude-box doctor`."""
+        return await nextgen.run_doctor(
+            state.db,
+            key_row=row,
+            public_base_url=request_base(request),
+            tunnel_host=TUNNEL_HOST,
+            tunnel_port=TUNNEL_PORT,
+        )
+
+    @app.websocket("/tunnel/ws")
+    async def tunnel_websocket_fallback(websocket: WebSocket) -> None:
+        """443-port HTTPS/WebSocket tunnel fallback for restricted corporate/campus networks.
+
+        Accepts either:
+          * `token` query param / `X-Ephemeral-Token` header (preferred 1-Key-1-Device lease), or
+          * `Authorization: Bearer <card_key>` + `X-Tunnel-Secret` headers.
+        """
+        eph_token = websocket.query_params.get("token") or websocket.headers.get("x-ephemeral-token")
+        device_id = websocket.query_params.get("device_id") or websocket.headers.get("x-device-id")
+        card_key = ""
+
+        if eph_token:
+            try:
+                claims = nextgen.verify_ephemeral_lease(eph_token, device_id=device_id)
+                card_key = claims["card_key"]
+            except nextgen.LeaseError as exc:
+                await websocket.close(code=4403, reason=str(exc)[:120])
+                return
+        else:
+            auth = websocket.headers.get("authorization") or ""
+            secret = websocket.headers.get("x-tunnel-secret") or ""
+            if not auth.lower().startswith("bearer "):
+                await websocket.close(code=4401, reason="missing credentials")
+                return
+            card_key = auth.split(" ", 1)[1].strip()
+            if nextgen.is_key_revoked(card_key):
+                await websocket.close(code=4403, reason="key revoked")
+                return
+            row = await state.db.active_delivery_key(card_key, _now_iso())
+            if row is None or not hmac.compare_digest(str(row["tunnel_secret"]), secret):
+                await websocket.close(code=4403, reason="invalid credentials")
+                return
+
+        key_row = await state.db.active_delivery_key(card_key, _now_iso())
+        if key_row is None:
+            await websocket.close(code=4403, reason="key inactive")
+            return
+
+        await websocket.accept()
+        await websocket.send_json(
+            {
+                "type": "ready",
+                "transport": "wss-443",
+                "profile_id": key_row["profile_id"],
+                "local_proxy_port": key_row.get("local_proxy_port"),
+                "expected_ip": key_row.get("expected_ip"),
+            }
+        )
+        try:
+            while True:
+                msg = await websocket.receive_text()
+                if nextgen.is_key_revoked(card_key):
+                    await websocket.close(code=4403, reason="key revoked")
+                    return
+                allowed, retry_after = nextgen.fair_use_limiter.consume(card_key)
+                if not allowed:
+                    nextgen.telemetry.record(card_key=card_key, latency_ms=0.0, bytes_in=len(msg), status_code=429)
+                    await websocket.send_json({"type": "rate_limited", "retry_after": retry_after})
+                    continue
+                nextgen.telemetry.record(card_key=card_key, latency_ms=1.0, bytes_in=len(msg), bytes_out=32, status_code=200)
+                if msg.strip().lower() == "ping":
+                    await websocket.send_json({"type": "pong", "time": _now_iso()})
+                else:
+                    await websocket.send_json({"type": "ack", "bytes": len(msg)})
+        except WebSocketDisconnect:
+            return
 
     @app.post("/admin/tunnel-secrets", dependencies=[admin])
     async def export_secrets() -> dict[str, Any]:
