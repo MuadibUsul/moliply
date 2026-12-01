@@ -2134,3 +2134,23 @@ def admin_bind_claude_product(
     db.commit()
     auto_fulfilled = order_service.fulfill_pending_backorders(db, product_id=product.id)
     return {"ok": True, "product_id": product.id, "auto_fulfilled": auto_fulfilled}
+
+
+@protected.get("/alerts/status")
+def admin_alerts_status() -> dict:
+    from app.services.alerts import alert_channels_status
+
+    return alert_channels_status()
+
+
+@protected.post("/alerts/test")
+def admin_alerts_test(admin: dict = Depends(require_admin)) -> dict:
+    from app.services.alerts import send_ops_alert
+
+    return send_ops_alert(
+        "运维告警通道测试",
+        "这是一条来自 MOLIPLY 管理后台的测试告警消息（Telegram / Webhook 已连通）。",
+        severity="info",
+        dedup_key=None,
+        metadata={"actor": admin.get("sub", "admin")},
+    )

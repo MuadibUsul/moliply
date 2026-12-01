@@ -888,3 +888,29 @@ def reset_runtime_state() -> None:
     _PRIMARY_EGRESS_FAILURES.clear()
     fair_use_limiter.reset()
     telemetry.reset()
+
+
+async def notify_ops_alert_async(title: str, message: str) -> None:
+    """Best-effort async alert push from CCE to Telegram / generic Webhook."""
+    tg_token = (os.environ.get("ALERT_TELEGRAM_BOT_TOKEN") or "").strip()
+    tg_chat = (os.environ.get("ALERT_TELEGRAM_CHAT_ID") or "").strip()
+    webhook = (os.environ.get("ALERT_WEBHOOK_URL") or "").strip()
+    if not ((tg_token and tg_chat) or webhook):
+        return
+    try:
+        import httpx
+
+        text = f"⚡ [CCE] {title}\n{message}"
+        async with httpx.AsyncClient(timeout=6.0) as client:
+            if tg_token and tg_chat:
+                await client.post(
+                    f"https://api.telegram.org/bot{tg_token}/sendMessage",
+                    json={"chat_id": tg_chat, "text": text, "disable_web_page_preview": True},
+                )
+            if webhook:
+                await client.post(
+                    webhook,
+                    json={"service": "cce", "title": title, "message": message, "text": text},
+                )
+    except Exception:  # noqa: BLE001
+        pass

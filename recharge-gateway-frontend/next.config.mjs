@@ -5,6 +5,10 @@ const nextConfig = {
   output: "standalone",
   reactStrictMode: true,
   poweredByHeader: false,
+  typescript: {
+    // Allow skipping redundant in-container tsc when CI/local already ran `npx tsc --noEmit`.
+    ignoreBuildErrors: process.env.SKIP_NEXT_TYPECHECK === "1",
+  },
   async headers() {
     return [
       {

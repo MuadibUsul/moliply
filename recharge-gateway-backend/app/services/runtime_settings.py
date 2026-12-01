@@ -36,6 +36,8 @@ SECRET_KEYS = {
     "smtp_password",
     "feishu_webhook_url",
     "feishu_secret",
+    "alert_telegram_bot_token",
+    "alert_webhook_url",
     "smspool_api_key",
     "fivesim_api_key",
     "proxy_url",
@@ -237,6 +239,7 @@ ENV_DEFAULTS = {
     "feishu_events": lambda: DEFAULT_FEISHU_EVENTS,
     "feishu_low_stock_threshold": lambda: settings.feishu_low_stock_threshold,
     "feishu_mention_all": lambda: settings.feishu_mention_all,
+    "alert_telegram_chat_id": lambda: __import__("os").environ.get("ALERT_TELEGRAM_CHAT_ID", ""),
 }
 
 # Secrets also have environment defaults, read through settings attributes.
@@ -254,6 +257,8 @@ SECRET_ENV_DEFAULTS = {
     "smtp_password": lambda: settings.smtp_password,
     "feishu_webhook_url": lambda: settings.feishu_webhook_url,
     "feishu_secret": lambda: settings.feishu_secret,
+    "alert_telegram_bot_token": lambda: __import__("os").environ.get("ALERT_TELEGRAM_BOT_TOKEN", ""),
+    "alert_webhook_url": lambda: __import__("os").environ.get("ALERT_WEBHOOK_URL", ""),
     "smspool_api_key": lambda: settings.smspool_api_key,
     "fivesim_api_key": lambda: settings.fivesim_api_key,
     "proxy_url": lambda: settings.proxy_url,

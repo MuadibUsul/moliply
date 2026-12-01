@@ -805,6 +805,7 @@ function doneBody(p) {
     body: `<div class="say">${inUse ? "客户<b>正在使用</b>中。" : "已交付给客户。"}
       有效期到 <b>${esc(day(p.active_key_expires_at))}</b>${left !== null ? `（还剩 ${left} 天）` : ""}。</div>`,
     actions: `<button class="btn" data-act="redownload" data-id="${id}">重新下载整合包</button>
+      <button class="btn" data-act="failover" data-id="${id}">无感热切换席位</button>
       <button class="btn btn-danger" data-act="revoke" data-id="${id}">撤销收回</button>`,
   };
 }
@@ -815,6 +816,7 @@ function moreMenu(p, k) {
   if (p.job_stage && p.job_stage !== "ready" && k.group !== "auto") items.push(["resume", "重新跑一遍自动流程"]);
   if (k.group === "todo" || k.group === "ready") items.push(["toggleproxy", "更换代理"]);
   items.push(["importcred", "手动导入已有凭证（.claude）"]);
+  items.push(["add-backup-egress", "添加同区备用出口代理"]);
   items.push(["stealth", "检查网络环境是否正常"]);
   if (k.group === "todo" && k.issue !== "creds") items.push(["skip", "我已手动处理好，标记为完成"]);
   if (p.status === "BUSY" || p.status === "COOLDOWN") items.push(["release", "强制释放（会断开正在用的客户）"]);
@@ -937,6 +939,24 @@ async function onAction(act, id) {
     } else if (act === "redownload") {
       openDrawer("deliver", { id, reuse: true });
       return;
+    } else if (act === "failover") {
+      if (!confirm(`确定为 ${p.email || id} 执行无感热切换吗？\n客户原有卡密保持不变，底层将立刻切换到下一个健康热备账号。`)) return;
+      const res = await apiFetch(`/admin/keys/${enc(p.active_key)}/failover`, {
+        method: "POST",
+        body: JSON.stringify({ reason: "console_manual_swap" }),
+      });
+      toast(`已无感切换至 ${res.to_profile_id}，客户卡密无需更换`, "ok");
+    } else if (act === "add-backup-egress") {
+      const proxyUrl = prompt("请输入同区备用出口代理 URL（例如 http://user:pass@ip:port）：");
+      if (!proxyUrl || !proxyUrl.trim()) return;
+      const expectedIp = prompt("请输入该备用出口的预期 IP：");
+      if (!expectedIp || !expectedIp.trim()) return;
+      const region = prompt("请输入区域标签（默认 us）：", "us") || "us";
+      await apiFetch(`/admin/egress/${enc(id)}/backup`, {
+        method: "POST",
+        body: JSON.stringify({ proxy_url: proxyUrl.trim(), expected_ip: expectedIp.trim(), region: region.trim() }),
+      });
+      toast("已为该账号登记备用出口代理", "ok");
     } else if (act === "revoke") {
       if (!confirm(`撤销后客户将立刻无法使用这个账号，账号会回到「可以交付」。\n确定撤销 ${p.email || id} 吗？`)) return;
       await apiFetch(`/admin/keys/${enc(p.active_key)}`, { method: "DELETE" });

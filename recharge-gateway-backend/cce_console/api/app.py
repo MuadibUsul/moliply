@@ -295,6 +295,13 @@ async def _reaper_loop(interval: float) -> None:
             healed = await nextgen.auto_heal_degraded_seats(state.db)
             if healed:
                 logger.info("auto-healed %d degraded customer seat(s)", len(healed))
+                summary = ", ".join(f"{h['card_key'][:10]}:{h['from_profile_id']}->{h['to_profile_id']}" for h in healed)
+                asyncio.create_task(
+                    nextgen.notify_ops_alert_async(
+                        "CCE 席位自动热切换自愈",
+                        f"已无感切换 {len(healed)} 个异常席位：{summary}",
+                    )
+                )
             if reaped or healed:
                 await _export_secrets()
         except asyncio.CancelledError:
