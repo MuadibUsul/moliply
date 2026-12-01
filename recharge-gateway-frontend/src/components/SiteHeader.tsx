@@ -58,13 +58,13 @@ export function SiteHeader() {
               </Link>
             ))}
             <a
-              href="https://api.moliply.shop"
+              href="https://moliply.com"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/20 bg-cyan-400/[0.06] px-3 py-1.5 text-[12.5px] font-medium text-cyan-200 transition hover:border-cyan-400/40 hover:bg-cyan-400/[0.12]"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#3B60C5]/40 bg-[#3B60C5] px-3 py-1.5 font-mono text-[12px] font-semibold text-[#FDF2DE] shadow-[2px_2px_0_rgba(20,29,56,0.2)] transition hover:bg-[#254399]"
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              API 中转站
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
+              MOLIPLY.COM 中转站
               <ArrowUpRight size={12} />
             </a>
             <Link

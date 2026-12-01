@@ -1001,10 +1001,11 @@ def fulfill_order(db: Session, order: Order) -> Order:
         if missing <= 0:
             continue
         if _is_relay_item(db, item):
+            import os
+            import httpx
             from app.relay import accounting as relay_accounting
 
             variant = db.get(ProductVariant, item.variant_id) if item.variant_id else None
-            # Convert item CNY unit price to USD credit (default ~7.2 CNY/USD, floor $5)
             cny_per_usd = Decimal(str(runtime.get_float("crypto_cny_per_usd", settings.crypto_cny_per_usd) or 7.2))
             if cny_per_usd <= 0:
                 cny_per_usd = Decimal("7.2")
@@ -1012,19 +1013,43 @@ def fulfill_order(db: Session, order: Order) -> Order:
             if credit_usd < Decimal("1.00"):
                 credit_usd = Decimal("1.00")
             valid_days = max(30, int((variant.months if variant else 1) * 30))
+            remote_base = (os.environ.get("RELAY_BASE_URL") or "").strip().rstrip("/")
+            remote_secret = (os.environ.get("RELAY_INTERNAL_SECRET") or "").strip()
+
             for _ in range(missing):
-                _key_row, plaintext_key = relay_accounting.issue_relay_key(
-                    db,
-                    credit_limit_usd=credit_usd,
-                    label=f"{item.product_name} ({order.order_no})",
-                    owner_email=order.email,
-                    order_no=order.order_no,
-                    valid_days=valid_days,
-                )
-                payload_text = relay_accounting.format_delivery_payload(
-                    plaintext_key,
-                    credit_usd=credit_usd,
-                )
+                payload_text = ""
+                if remote_base and remote_secret:
+                    try:
+                        resp = httpx.post(
+                            f"{remote_base}/internal/keys/mint",
+                            headers={"X-Relay-Internal-Secret": remote_secret},
+                            json={
+                                "credit_limit_usd": float(credit_usd),
+                                "label": f"{item.product_name} ({order.order_no})",
+                                "owner_email": order.email,
+                                "order_no": order.order_no,
+                                "valid_days": valid_days,
+                            },
+                            timeout=10.0,
+                        )
+                        if resp.status_code < 300:
+                            payload_text = str(resp.json().get("delivery_text") or "")
+                    except Exception:  # noqa: BLE001
+                        logger.warning("Remote moliply.com key mint failed for %s; falling back locally", order.order_no)
+                if not payload_text:
+                    _key_row, plaintext_key = relay_accounting.issue_relay_key(
+                        db,
+                        credit_limit_usd=credit_usd,
+                        label=f"{item.product_name} ({order.order_no})",
+                        owner_email=order.email,
+                        order_no=order.order_no,
+                        valid_days=valid_days,
+                    )
+                    payload_text = relay_accounting.format_delivery_payload(
+                        plaintext_key,
+                        credit_usd=credit_usd,
+                        api_base=remote_base or "https://moliply.com",
+                    )
                 delivery = OrderDelivery(
                     order_item_id=item.id,
                     kind="RELAY_API_KEY",

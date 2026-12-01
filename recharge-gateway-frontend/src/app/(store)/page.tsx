@@ -115,47 +115,44 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="relative z-0 mx-auto w-full max-w-[600px] scale-[0.86] sm:scale-100">
-            <div className="relative h-[390px] sm:h-[460px]">
-              <div className="absolute inset-x-[4%] top-[18%] h-[58%] rounded-[50%] border border-brand-400/10 bg-[radial-gradient(ellipse_at_center,rgba(37,99,235,0.18),transparent_68%)]" />
-              <div className="absolute left-1/2 top-[52%] h-[260px] w-[480px] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border border-brand-400/15" />
-              <div className="absolute left-1/2 top-[52%] h-[330px] w-[540px] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border border-white/[0.045]" />
-              <div className="absolute left-1/2 top-[52%] h-[410px] w-[580px] -translate-x-1/2 -translate-y-1/2 animate-spin-slow rounded-[50%] border border-dashed border-cyan-300/[0.09]" />
-              <div className="absolute left-1/2 top-1/2 h-[440px] w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-500/[0.045] blur-3xl" />
-
-              <BrandTile
-                logoKey="gpt"
-                size={122}
-                className="absolute left-[14%] top-[17%] animate-float"
-                style={{ animationDelay: "0.4s" }}
-              />
-              <BrandTile
-                logoKey="claude"
-                size={100}
-                className="absolute right-[15%] top-[6%] animate-float-slow"
-              />
-              <BrandTile
-                logoKey="cursor"
-                size={94}
-                className="absolute left-[6%] top-[51%] animate-float-slow"
-                style={{ animationDelay: "1.2s" }}
-              />
-              <BrandTile
-                logoKey="midjourney"
-                size={106}
-                className="absolute right-[6%] top-[48%] animate-float"
-                style={{ animationDelay: "0.8s" }}
-              />
-
-              <div className="absolute bottom-[8%] left-1/2 h-[86px] w-[82%] -translate-x-1/2 rounded-[50%] border border-brand-400/25 bg-[radial-gradient(ellipse_at_center,rgba(37,99,235,0.34),rgba(8,13,23,0.55)_62%,transparent_74%)] shadow-[0_30px_80px_rgba(37,99,235,0.28)]" />
-              <div className="absolute bottom-[13%] left-1/2 flex -translate-x-1/2 flex-col items-center">
-                <span className="font-display text-[22px] font-semibold tracking-[0.22em] text-white">
-                  MOLIPLY
-                </span>
-                <span className="mt-1 text-[8px] tracking-[0.46em] text-brand-300/70">DIGITAL SUPPLY</span>
+          <div className="relative z-0 mx-auto w-full max-w-[580px]">
+            <div className="rounded-xl border border-[#3B60C5]/40 bg-[#FFF9EE] p-3.5 shadow-[8px_8px_0_rgba(59,96,197,0.28)]">
+              <div className="overflow-hidden rounded-lg border border-[#3B60C5]/25">
+                <img
+                  src="/characters/moliply-architect.jpg"
+                  alt="MOLIPLY AI Architect"
+                  className="aspect-[16/9] w-full object-cover"
+                />
               </div>
-              <div className="absolute left-[30%] top-[34%] h-px w-[220px] rotate-[18deg] bg-gradient-to-r from-transparent via-cyan-300/20 to-transparent" />
-              <div className="absolute right-[28%] top-[40%] h-px w-[190px] -rotate-[24deg] bg-gradient-to-r from-transparent via-brand-300/20 to-transparent" />
+              <div className="mt-2.5 flex items-center justify-between border-b border-dashed border-[#3B60C5]/25 pb-2 font-mono text-[10.5px] font-semibold tracking-wider text-[#3B60C5]">
+                <span>FIG. 00 // MOLIPLY AI ECOSYSTEM</span>
+                <a href="https://moliply.com" target="_blank" rel="noreferrer" className="underline hover:text-[#254399]">
+                  MOLIPLY.COM RELAY ↗
+                </a>
+              </div>
+              <div className="mt-3 grid grid-cols-3 gap-2.5">
+                {[
+                  { name: "Claude Pro", tag: "UNIT-01", img: "/characters/claude-gijinka.jpg", href: "/products/claude-pro-account" },
+                  { name: "ChatGPT Plus", tag: "UNIT-02", img: "/characters/chatgpt-gijinka.jpg", href: "/products/chatgpt-plus-1m-recharge" },
+                  { name: "Gemini Pro", tag: "UNIT-03", img: "/characters/gemini-gijinka.jpg", href: "/products/gemini-advanced-family-1m" },
+                ].map((unit) => (
+                  <Link
+                    key={unit.tag}
+                    href={unit.href}
+                    className="group overflow-hidden rounded-lg border border-[#3B60C5]/25 bg-[#FDF2DE] p-1.5 transition hover:-translate-y-0.5 hover:border-[#3B60C5] hover:shadow-[3px_3px_0_#3B60C5]"
+                  >
+                    <img
+                      src={unit.img}
+                      alt={unit.name}
+                      className="aspect-square w-full rounded object-cover"
+                    />
+                    <div className="mt-1.5 flex items-center justify-between px-0.5 font-mono text-[10px]">
+                      <span className="font-bold text-[#141D38]">{unit.name}</span>
+                      <span className="text-[#3B60C5]">{unit.tag}</span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
             </div>
           </div>
         </div>

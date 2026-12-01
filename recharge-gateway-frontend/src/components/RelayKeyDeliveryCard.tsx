@@ -16,7 +16,7 @@ function parseKv(payload: string): Record<string, string> {
 
 export function RelayKeyDeliveryCard({ payload }: { payload: string }) {
   const kv = parseKv(payload);
-  const apiBase = kv.API_BASE || "https://api.moliply.shop";
+  const apiBase = kv.API_BASE || "https://moliply.com";
   const apiKey = kv.API_KEY || "";
   const creditUsd = kv.CREDIT_USD || "";
   const ccCmd = kv.CLAUDE_CODE_CMD || `export ANTHROPIC_BASE_URL=${apiBase} ANTHROPIC_AUTH_TOKEN=${apiKey}`;
