@@ -379,24 +379,49 @@ async def relay_portal_home() -> HTMLResponse:
     return HTMLResponse(CONSOLE_HTML_PATH.read_text(encoding="utf-8"))
 
 
+_MODEL_META: dict[str, dict[str, Any]] = {
+    "claude-opus-4": {"provider": "Anthropic", "context": 200000, "tags": ["Flagship", "Reasoning", "Tools", "Cache 0.1x"], "desc": "最强深度推理与复杂代码架构模型"},
+    "claude-sonnet-4": {"provider": "Anthropic", "context": 200000, "tags": ["Coding #1", "Vision", "Tools", "Cache 0.1x"], "desc": "Claude Code 与 Cursor 首选主力编程模型"},
+    "claude-3-7-sonnet": {"provider": "Anthropic", "context": 200000, "tags": ["Thinking", "Vision", "Cache 0.1x"], "desc": "支持混合思考模式的均衡编程与分析模型"},
+    "claude-3-5-sonnet": {"provider": "Anthropic", "context": 200000, "tags": ["Fast", "Vision", "Cache 0.1x"], "desc": "经典高性价比代码与长文本助手"},
+    "claude-3-5-haiku": {"provider": "Anthropic", "context": 200000, "tags": ["Ultra-Fast", "Low-Cost", "Cache 0.1x"], "desc": "毫秒级首字响应的轻量高并发模型"},
+    "gpt-4o": {"provider": "OpenAI", "context": 128000, "tags": ["Multimodal", "Vision", "Tools"], "desc": "全能多模态对话与结构化输出主力"},
+    "gpt-4o-mini": {"provider": "OpenAI", "context": 128000, "tags": ["Ultra-Fast", "Low-Cost"], "desc": "极低成本高并发摘要、翻译与分类模型"},
+    "gpt-4.1": {"provider": "OpenAI", "context": 1000000, "tags": ["1M Context", "Coding", "Tools"], "desc": "百万上下文精准指令遵循与代码工程模型"},
+    "gpt-4.1-mini": {"provider": "OpenAI", "context": 1000000, "tags": ["1M Context", "Low-Cost"], "desc": "百万上下文轻量高性价比版本"},
+    "o3": {"provider": "OpenAI", "context": 200000, "tags": ["Deep Reasoning", "Math", "Coding"], "desc": "深度链式推理旗舰模型，适合难题与科研"},
+    "o3-mini": {"provider": "OpenAI", "context": 200000, "tags": ["Reasoning", "Fast"], "desc": "高性价比 STEM 与代码推理模型"},
+    "o4-mini": {"provider": "OpenAI", "context": 200000, "tags": ["Reasoning", "Vision", "Fast"], "desc": "新一代轻量多模态推理模型"},
+    "gemini-2.5-pro": {"provider": "Google", "context": 1000000, "tags": ["1M Context", "Reasoning", "Vision"], "desc": "百万上下文多模态推理与长代码库分析旗舰"},
+    "gemini-2.5-flash": {"provider": "Google", "context": 1000000, "tags": ["1M Context", "Ultra-Fast", "Low-Cost"], "desc": "极速超低价百万上下文多模态模型"},
+}
+
+
 @router.get("/v1/pricing")
 async def relay_public_pricing(db: Session = Depends(get_db)) -> dict[str, Any]:
-    """Public model pricing table (USD per 1M tokens) for the standalone relay portal."""
+    """Public model directory & pricing table (USD per 1M tokens) for api.moliply.shop."""
     specs = pricing._load_prices(db)
-    return {
-        "currency": "USD",
-        "unit": "per_1m_tokens",
-        "models": [
+    models_out = []
+    for s in sorted(specs, key=lambda x: (x.protocol, x.model_pattern)):
+        meta = _MODEL_META.get(s.model_pattern, {})
+        models_out.append(
             {
                 "model": s.model_pattern,
                 "protocol": s.protocol,
+                "provider": meta.get("provider") or s.protocol.title(),
+                "context_length": meta.get("context", 128000),
+                "tags": meta.get("tags", []),
+                "description": meta.get("desc", "原生零畸变透传兼容模型"),
                 "input_per_1m": float((s.input_per_1m * s.retail_multiplier).quantize(Decimal("0.0001"))),
                 "output_per_1m": float((s.output_per_1m * s.retail_multiplier).quantize(Decimal("0.0001"))),
                 "cache_write_per_1m": float((s.cache_write_per_1m * s.retail_multiplier).quantize(Decimal("0.0001"))),
                 "cache_read_per_1m": float((s.cache_read_per_1m * s.retail_multiplier).quantize(Decimal("0.0001"))),
             }
-            for s in sorted(specs, key=lambda x: (x.protocol, x.model_pattern))
-        ],
+        )
+    return {
+        "currency": "USD",
+        "unit": "per_1m_tokens",
+        "models": models_out,
     }
 
 
