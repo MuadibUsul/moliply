@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MOLIPLY API — 原生透明 AI 中转站</title>
+<style>
+  :root {
+    --bg: #070a10;
+    --panel: #0f141f;
+    --panel2: #151c2b;
+    --line: #212a3d;
+    --text: #eef2ff;
+    --muted: #8b95ad;
+    --accent: #38bdf8;
+    --brand: #6366f1;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --bad: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(900px 420px at 50% -80px, #1e294866, transparent), var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "Segoe UI", "PingFang SC", system-ui, sans-serif; min-height: 100vh; }
+  a { color: var(--accent); text-decoration: none; }
+  code, pre { font-family: ui-monospace, Consolas, Menlo, monospace; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 18px 80px; }
+  .nav { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; letter-spacing: -.01em; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+  .pill { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid #38bdf844; background: #38bdf814; color: #7dd3fc; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 18px 0; }
+  .tab { border: 1px solid var(--line); background: var(--panel); color: var(--muted); padding: 8px 14px; border-radius: 10px; cursor: pointer; font-size: 13px; transition: .15s; }
+  .tab:hover { color: var(--text); border-color: #33415e; }
+  .tab.on { background: linear-gradient(135deg, #4f46e5, #0284c7); border-color: transparent; color: #fff; font-weight: 600; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+  .grid { display: grid; gap: 14px; }
+  .g2 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .g4 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .kpi { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .kpi .lbl { font-size: 11.5px; color: var(--muted); }
+  .kpi .val { font-size: 22px; font-weight: 700; margin-top: 4px; }
+  .kpi .sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  input, select { width: 100%; background: #0a0e17; border: 1px solid var(--line); color: var(--text); padding: 9px 11px; border-radius: 9px; outline: none; font-size: 13px; }
+  input:focus, select:focus { border-color: var(--accent); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); cursor: pointer; font-size: 13px; }
+  .btn:hover { border-color: #3b4b6b; background: #1d263a; }
+  .btn-p { background: linear-gradient(135deg, #4f46e5, #0ea5e9); border: 0; color: #fff; font-weight: 600; }
+  .btn-p:hover { opacity: .92; }
+  .btn-d { color: var(--bad); border-color: #f8717144; }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  .msg { padding: 10px 13px; border-radius: 10px; font-size: 12.5px; margin-bottom: 12px; }
+  .msg.ok { background: #34d39916; border: 1px solid #34d39944; color: #a7f3d0; }
+  .msg.err { background: #f8717116; border: 1px solid #f8717144; color: #fecaca; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; font-size: 11.5px; }
+  pre { background: #090d16; border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto; font-size: 12px; color: #bae6fd; margin: 8px 0; }
+  .bar { height: 6px; border-radius: 6px; background: #1e293b; overflow: hidden; margin-top: 6px; }
+  .bar > i { display: block; height: 100%; background: linear-gradient(90deg, #38bdf8, #6366f1); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="nav">
+    <div class="brand">
+      <span class="dot"></span>
+      <span>MOLIPLY API 中转站</span>
+      <span class="pill">api.moliply.shop</span>
+    </div>
+    <div class="row">
+      <a class="btn btn-sm" href="https://moliply.shop/products" target="_blank" rel="noreferrer">去商城购买额度 ↗</a>
+      <span id="userBadge" class="muted" hidden></span>
+      <button id="logoutBtn" class="btn btn-sm" hidden>退出登录</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab on" data-tab="user">我的令牌与额度</button>
+    <button class="tab" data-tab="guide">快速接入文档</button>
+    <button class="tab" data-tab="pricing">模型价格表</button>
+    <button class="tab" data-tab="admin">管理员控制台</button>
+  </nav>
+
+  <div id="flash" class="msg" hidden></div>
+
+  <!-- TAB 1: Customer Keys & Usage -->
+  <section id="tab-user">
+    <div id="authBox" class="grid g2">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <strong id="authTitle">登录 MOLIPLY 账户</strong>
+          <div class="row">
+            <button type="button" class="btn btn-sm" id="switchLogin">登录</button>
+            <button type="button" class="btn btn-sm" id="switchReg">注册新号</button>
+          </div>
+        </div>
+        <form id="userAuthForm" class="grid" style="gap:10px">
+          <input id="uEmail" type="email" required placeholder="邮箱地址（与 moliply.shop 通用）">
+          <input id="uPass" type="password" required placeholder="密码（注册至少 8 位）">
+          <button type="submit" class="btn btn-p" id="uSubmit">登录并查看我的 API Key</button>
+        </form>
+        <div id="oauthWrap" style="margin-top:12px" hidden>
+          <div class="muted" style="text-align:center;margin-bottom:8px">— 或快捷登录 —</div>
+          <div class="row">
+            <a id="btnGoogle" class="btn" style="flex:1" href="/api/v1/auth/oauth/google/start?next=/" hidden>使用 Google 登录</a>
+            <a id="btnGithub" class="btn" style="flex:1" href="/api/v1/auth/oauth/github/start?next=/" hidden>使用 GitHub 登录</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <strong>免登录快速查 Key 余额</strong>
+        <p class="muted" style="margin:6px 0 12px">粘贴你的 <code>sk-moliply-...</code> 即可即时查询剩余 USD 额度与调用次数。</p>
+        <div class="row">
+          <input id="quickKey" placeholder="sk-moliply-..." style="flex:1">
+          <button type="button" class="btn btn-p" id="quickCheckBtn">查询</button>
+        </div>
+        <div id="quickResult" class="kpi" style="margin-top:12px" hidden></div>
+      </div>
+    </div>
+
+    <div id="userDash" hidden>
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <strong>我的 API 令牌（api.moliply.shop）</strong>
+          <button type="button" class="btn btn-sm" id="refreshUserBtn">刷新余额</button>
+        </div>
+        <div id="myKeysList" class="grid g2" style="margin-top:12px"></div>
+      </div>
+      <div class="card">
+        <strong>最近零内容调用账单（仅记录 Token 与延迟，绝不存储对话正文）</strong>
+        <div style="overflow-x:auto;margin-top:10px">
+          <table>
+            <thead><tr><th>模型 / 协议</th><th>Tokens (In / Out / CacheRead)</th><th>TTFT</th><th>费用</th><th>状态</th></tr></thead>
+            <tbody id="myLogsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: Quickstart Guide -->
+  <section id="tab-guide" hidden>
+    <div class="grid g2">
+      <div class="card">
+        <strong>Claude Code（原生 /v1/messages · 支持 Prompt Cache 0.1x）</strong>
+        <pre id="codeCC">export ANTHROPIC_BASE_URL=https://api.moliply.shop
+export ANTHROPIC_AUTH_TOKEN=sk-moliply-你的Key
+claude</pre>
+        <button class="btn btn-sm" onclick="copyEl('codeCC')">复制命令</button>
+      </div>
+      <div class="card">
+        <strong>Cursor / Cherry Studio / OpenAI SDK</strong>
+        <pre id="codeOAI">Base URL: https://api.moliply.shop/v1
+API Key:  sk-moliply-你的Key</pre>
+        <button class="btn btn-sm" onclick="copyEl('codeOAI')">复制配置</button>
+      </div>
+      <div class="card">
+        <strong>cURL 测试（Anthropic 原生透传）</strong>
+        <pre id="codeCurl">curl https://api.moliply.shop/v1/messages \
+  -H "x-api-key: sk-moliply-你的Key" \
+  -H "anthropic-version: 2023-06-01" \
+  -H "content-type: application/json" \
+  -d '{"model":"claude-sonnet-4-20250514","max_tokens":128,"messages":[{"role":"user","content":"Hello"}]}'</pre>
+        <button class="btn btn-sm" onclick="copyEl('codeCurl')">复制 cURL</button>
+      </div>
+      <div class="card">
+        <strong>Gemini 原生接口</strong>
+        <pre id="codeGem">POST https://api.moliply.shop/v1beta/models/gemini-2.5-pro:generateContent
+Header: x-goog-api-key: sk-moliply-你的Key</pre>
+        <button class="btn btn-sm" onclick="copyEl('codeGem')">复制配置</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: Pricing -->
+  <section id="tab-pricing" hidden>
+    <div class="card">
+      <strong>模型计费标准（USD / 100 万 Tokens · 支持缓存读取 0.1x 折扣）</strong>
+      <div style="overflow-x:auto;margin-top:10px">
+        <table>
+          <thead><tr><th>模型</th><th>协议</th><th>输入 ($/1M)</th><th>输出 ($/1M)</th><th>缓存写入 ($/1M)</th><th>缓存读取 ($/1M)</th></tr></thead>
+          <tbody id="pricingBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: Standalone Admin Console -->
+  <section id="tab-admin" hidden>
+    <div id="adminLoginCard" class="card" style="max-width:420px">
+      <strong>管理员登录（独立中转管理面）</strong>
+      <p class="muted" style="margin:4px 0 12px">使用 MOLIPLY 管理员账号直接管理上游 API Key / 订阅反代渠道与客户 Key。</p>
+      <form id="adminLoginForm" class="grid" style="gap:10px">
+        <input id="aUser" required placeholder="管理员用户名" value="admin">
+        <input id="aPass" type="password" required placeholder="管理员密码">
+        <button type="submit" class="btn btn-p">登录管理控制台</button>
+      </form>
+    </div>
+
+    <div id="adminPanel" hidden>
+      <div class="grid g4" id="adminKpis" style="margin-bottom:14px"></div>
+      <div class="grid g2">
+        <form id="addChForm" class="card grid" style="gap:9px">
+          <strong>接入上游渠道（API Key / 账号订阅 OAuth 反代 / CCE 桥接）</strong>
+          <div class="row">
+            <input id="cName" required placeholder="渠道名（如 claude-sub-01）" style="flex:1">
+            <select id="cProto" style="width:130px">
+              <option value="anthropic">anthropic</option>
+              <option value="openai">openai</option>
+              <option value="gemini">gemini</option>
+            </select>
+            <select id="cAuth" style="width:130px">
+              <option value="api_key">标准 API Key</option>
+              <option value="oauth_token">订阅 OAuth 反代</option>
+              <option value="cce_pool">CCE 号池桥接</option>
+            </select>
+          </div>
+          <input id="cBase" required placeholder="Base URL" value="https://api.anthropic.com">
+          <input id="cSecret" required type="password" placeholder="API Key 或 OAuth Access Token">
+          <div class="row">
+            <input id="cRefresh" type="password" placeholder="Refresh Token（订阅可选）" style="flex:1">
+            <input id="cTokenUrl" placeholder="Token Refresh URL（可选）" style="flex:1">
+          </div>
+          <div class="row">
+            <input id="cProxy" placeholder="独立出口代理 URL（可选）" style="flex:2">
+            <input id="cPrio" type="number" value="10" placeholder="优先级" style="width:82px">
+            <input id="cConc" type="number" value="10" placeholder="并发上限" style="width:88px">
+          </div>
+          <button type="submit" class="btn btn-p">保存上游渠道</button>
+        </form>
+
+        <form id="addKeyForm" class="card grid" style="gap:9px;align-content:start">
+          <strong>手动签发客户中转 Key（sk-moliply-...）</strong>
+          <input id="kLabel" placeholder="备注标签（如 VIP / 测试）">
+          <input id="kEmail" placeholder="归属邮箱（填后该用户登录后可见）">
+          <div class="row">
+            <input id="kCredit" type="number" step="0.5" value="20" required placeholder="额度 USD" style="width:140px">
+            <button type="submit" class="btn btn-p">立即签发 Key</button>
+          </div>
+          <div id="mintedOut" class="msg ok" hidden></div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <strong>上游渠道池</strong>
+          <button type="button" class="btn btn-sm" onclick="loadAdmin()">刷新</button>
+        </div>
+        <div style="overflow-x:auto;margin-top:8px">
+          <table>
+            <thead><tr><th>名称</th><th>协议 / 模式</th><th>优先级 / 并发</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody id="aChannels"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <strong>客户 API Key 列表</strong>
+        <div style="overflow-x:auto;margin-top:8px">
+          <table>
+            <thead><tr><th>前缀 / 备注</th><th>归属</th><th>已用 / 总额 (USD)</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody id="aKeys"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let authMode = "login";
+let userToken = localStorage.getItem("moliply_user_token") || "";
+let adminToken = localStorage.getItem("moliply_admin_token") || "";
+
+function flash(msg, type = "ok") {
+  const el = $("flash");
+  el.textContent = msg;
+  el.className = "msg " + type;
+  el.hidden = false;
+  setTimeout(() => { el.hidden = true; }, 5000);
+}
+function copyEl(id) {
+  navigator.clipboard?.writeText($(id).textContent.trim());
+  flash("已复制到剪贴板");
+}
+async function req(url, opts = {}, token = "") {
+  const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+  if (token) headers.Authorization = "Bearer " + token;
+  const r = await fetch(url, Object.assign({}, opts, { headers }));
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || (data.error && data.error.message) || ("HTTP " + r.status));
+  return data;
+}
+
+// Tabs
+document.querySelectorAll(".tab").forEach((b) => {
+  b.onclick = () => {
+    document.querySelectorAll(".tab").forEach((x) => x.classList.remove("on"));
+    b.classList.add("on");
+    ["user", "guide", "pricing", "admin"].forEach((t) => { $("tab-" + t).hidden = t !== b.dataset.tab; });
+    if (b.dataset.tab === "pricing") loadPricing();
+    if (b.dataset.tab === "admin" && adminToken) loadAdmin();
+  };
+});
+
+// Capture OAuth fragment (#oauth_token=...)
+if (location.hash) {
+  const hp = new URLSearchParams(location.hash.slice(1));
+  if (hp.get("oauth_token")) {
+    userToken = hp.get("oauth_token");
+    localStorage.setItem("moliply_user_token", userToken);
+    history.replaceState(null, "", location.pathname);
+    flash("快捷登录成功");
+  } else if (hp.get("oauth_error")) {
+    flash(hp.get("oauth_error"), "err");
+    history.replaceState(null, "", location.pathname);
+  }
+}
+
+$("switchLogin").onclick = () => { authMode = "login"; $("authTitle").textContent = "登录 MOLIPLY 账户"; $("uSubmit").textContent = "登录并查看我的 API Key"; };
+$("switchReg").onclick = () => { authMode = "register"; $("authTitle").textContent = "注册新账户"; $("uSubmit").textContent = "注册并登录"; };
+
+$("userAuthForm").onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    const ep = authMode === "register" ? "/api/v1/auth/register" : "/api/v1/auth/login";
+    const res = await req(ep, { method: "POST", body: JSON.stringify({ email: $("uEmail").value.trim(), password: $("uPass").value }) });
+    userToken = res.token;
+    localStorage.setItem("moliply_user_token", userToken);
+    flash("登录成功");
+    loadUser();
+  } catch (err) { flash(err.message, "err"); }
+};
+
+$("logoutBtn").onclick = () => {
+  userToken = "";
+  localStorage.removeItem("moliply_user_token");
+  $("userBadge").hidden = true;
+  $("logoutBtn").hidden = true;
+  $("authBox").hidden = false;
+  $("userDash").hidden = true;
+};
+
+$("quickCheckBtn").onclick = async () => {
+  const k = $("quickKey").value.trim();
+  if (!k) return;
+  try {
+    const d = await req("/v1/me/usage", {}, k);
+    $("quickResult").hidden = false;
+    $("quickResult").innerHTML = `<div class="lbl">${d.key_prefix}… · 状态 ${d.status}</div>
+      <div class="val" style="color:var(--ok)">剩余 $${d.remaining_usd.toFixed(4)}</div>
+      <div class="sub">总额 $${d.credit_limit_usd.toFixed(2)} · 已用 $${d.used_usd.toFixed(4)} · 调用 ${d.requests_total} 次 · 缓存命中 ${d.cache_read_tokens_total.toLocaleString()} tokens</div>`;
+  } catch (err) { flash(err.message, "err"); }
+};
+
+async function loadUser() {
+  if (!userToken) return;
+  try {
+    const [me, rk] = await Promise.all([
+      req("/api/v1/auth/me", {}, userToken),
+      req("/api/v1/auth/my-relay-keys", {}, userToken),
+    ]);
+    $("userBadge").textContent = me.email;
+    $("userBadge").hidden = false;
+    $("logoutBtn").hidden = false;
+    $("authBox").hidden = true;
+    $("userDash").hidden = false;
+    $("myKeysList").innerHTML = (rk.keys || []).length ? rk.keys.map((k) => {
+      const pct = k.credit_limit_usd > 0 ? Math.min(100, Math.round(k.used_usd / k.credit_limit_usd * 100)) : 0;
+      return `<div class="kpi"><div class="row" style="justify-content:space-between"><code>${k.key_prefix}…</code><span class="pill">${k.status}</span></div>
+        <div class="val" style="color:var(--ok)">$${k.remaining_usd.toFixed(4)}</div>
+        <div class="sub">${k.label || "API Key"} · 已用 $${k.used_usd.toFixed(4)} / $${k.credit_limit_usd.toFixed(2)} · RPM ${k.rpm_limit}</div>
+        <div class="bar"><i style="width:${pct}%"></i></div></div>`;
+    }).join("") : `<div class="muted">当前账号暂无 API Key，前往 <a href="https://moliply.shop/products" target="_blank">moliply.shop</a> 购买额度包即可自动签发。</div>`;
+    $("myLogsBody").innerHTML = (rk.recent_logs || []).length ? rk.recent_logs.map((l) =>
+      `<tr><td><code>${l.model}</code> <span class="muted">(${l.protocol})</span></td><td>${l.input_tokens} / ${l.output_tokens} / <span style="color:var(--accent)">${l.cache_read_tokens}</span></td><td>${l.ttft_ms} ms</td><td style="color:var(--ok)">$${l.cost_usd.toFixed(6)}</td><td>${l.status_code}</td></tr>`
+    ).join("") : `<tr><td colspan="5" class="muted">暂无调用记录</td></tr>`;
+  } catch {
+    userToken = ""; localStorage.removeItem("moliply_user_token");
+  }
+}
+$("refreshUserBtn").onclick = loadUser;
+
+async function loadPricing() {
+  try {
+    const data = await req("/v1/pricing");
+    $("pricingBody").innerHTML = (data.models || []).map((m) =>
+      `<tr><td><code>${m.model}</code></td><td>${m.protocol}</td><td>$${m.input_per_1m}</td><td>$${m.output_per_1m}</td><td>$${m.cache_write_per_1m}</td><td style="color:var(--ok)">$${m.cache_read_per_1m}</td></tr>`
+    ).join("");
+  } catch {}
+}
+
+// OAuth providers
+req("/api/v1/auth/providers").then((p) => {
+  if (p.google || p.github) {
+    $("oauthWrap").hidden = false;
+    if (p.google) $("btnGoogle").hidden = false;
+    if (p.github) $("btnGithub").hidden = false;
+  }
+}).catch(() => {});
+
+// Admin
+$("adminLoginForm").onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    const res = await req("/api/v1/admin/login", { method: "POST", body: JSON.stringify({ username: $("aUser").value.trim(), password: $("aPass").value }) });
+    adminToken = res.token;
+    localStorage.setItem("moliply_admin_token", adminToken);
+    flash("管理员登录成功");
+    loadAdmin();
+  } catch (err) { flash(err.message, "err"); }
+};
+
+async function loadAdmin() {
+  if (!adminToken) return;
+  try {
+    const [ov, chs, ks] = await Promise.all([
+      req("/api/v1/admin/relay/overview", {}, adminToken),
+      req("/api/v1/admin/relay/channels", {}, adminToken),
+      req("/api/v1/admin/relay/keys", {}, adminToken),
+    ]);
+    $("adminLoginCard").hidden = true;
+    $("adminPanel").hidden = false;
+    $("adminKpis").innerHTML = `
+      <div class="kpi"><div class="lbl">24h 收入 / 毛利</div><div class="val" style="color:var(--ok)">$${ov.revenue_usd_24h.toFixed(4)}</div><div class="sub">毛利 $${ov.gross_profit_usd_24h.toFixed(4)}</div></div>
+      <div class="kpi"><div class="lbl">渠道健康（含订阅反代）</div><div class="val">${ov.channels_active} / ${ov.channels_total}</div><div class="sub">订阅 ${ov.channels_subscription} · 熔断 ${ov.channels_circuit_open}</div></div>
+      <div class="kpi"><div class="lbl">活跃客户 Key</div><div class="val">${ov.keys_active} / ${ov.keys_total}</div><div class="sub">退款自动吊销</div></div>
+      <div class="kpi"><div class="lbl">24h 请求 / 平均 TTFT</div><div class="val">${ov.requests_24h}</div><div class="sub">${ov.avg_ttft_ms_24h} ms · 缓存 ${ov.cache_read_tokens_24h.toLocaleString()}</div></div>`;
+    $("aChannels").innerHTML = (chs.channels || []).map((c) => `
+      <tr><td><strong>${c.name}</strong>${c.has_proxy ? ' <span class="pill">独立出口</span>' : ''}</td>
+      <td>${c.protocol} · ${c.auth_type}</td><td>P${c.priority} · ${c.inflight}/${c.max_concurrency}</td>
+      <td>${c.status}</td>
+      <td><button class="btn btn-sm" onclick="testCh(${c.id})">探活</button>
+      ${c.status !== 'ACTIVE' ? `<button class="btn btn-sm" onclick="resetCh(${c.id})">恢复</button>` : ''}
+      <button class="btn btn-sm btn-d" onclick="delCh(${c.id})">删</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">暂无上游渠道</td></tr>`;
+    $("aKeys").innerHTML = (ks.keys || []).map((k) => `
+      <tr><td><code>${k.key_prefix}…</code> <span class="muted">${k.label || ""}</span></td>
+      <td>${k.owner_email || k.order_no || "手动"}</td>
+      <td>$${k.used_usd.toFixed(4)} / $${k.credit_limit_usd.toFixed(2)}</td>
+      <td>${k.status}</td>
+      <td><button class="btn btn-sm" onclick="topupK(${k.id})">加额</button>
+      ${k.status === 'ACTIVE' ? `<button class="btn btn-sm btn-d" onclick="revokeK(${k.id})">吊销</button>` : ''}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">暂无 Key</td></tr>`;
+  } catch (err) {
+    adminToken = ""; localStorage.removeItem("moliply_admin_token");
+    $("adminLoginCard").hidden = false; $("adminPanel").hidden = true;
+    flash("请重新登录管理员账号", "err");
+  }
+}
+
+$("addChForm").onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    const auth_type = $("cAuth").value;
+    const payload = {
+      name: $("cName").value.trim(), protocol: $("cProto").value, auth_type,
+      base_url: $("cBase").value.trim(), proxy_url: $("cProxy").value.trim(),
+      priority: Number($("cPrio").value) || 10, max_concurrency: Number($("cConc").value) || 10,
+    };
+    if (auth_type === "api_key") payload.api_key = $("cSecret").value.trim();
+    else payload.credentials = { access_token: $("cSecret").value.trim(), ...($("cRefresh").value.trim() ? { refresh_token: $("cRefresh").value.trim() } : {}), ...($("cTokenUrl").value.trim() ? { token_url: $("cTokenUrl").value.trim() } : {}) };
+    await req("/api/v1/admin/relay/channels", { method: "POST", body: JSON.stringify(payload) }, adminToken);
+    $("cName").value = ""; $("cSecret").value = ""; $("cRefresh").value = "";
+    flash("上游渠道已添加"); loadAdmin();
+  } catch (err) { flash(err.message, "err"); }
+};
+
+$("addKeyForm").onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    const res = await req("/api/v1/admin/relay/keys", { method: "POST", body: JSON.stringify({ label: $("kLabel").value.trim() || "手动签发", owner_email: $("kEmail").value.trim(), credit_limit_usd: Number($("kCredit").value) || 10 }) }, adminToken);
+    $("mintedOut").hidden = false;
+    $("mintedOut").innerHTML = `已签发（明文仅显示一次）：<code style="color:#fff">${res.plaintext_key}</code>`;
+    loadAdmin();
+  } catch (err) { flash(err.message, "err"); }
+};
+
+async function testCh(id) {
+  const r = await req(`/api/v1/admin/relay/channels/${id}/test`, { method: "POST" }, adminToken);
+  flash(r.ok ? `渠道 #${id} 探活成功 · HTTP ${r.status_code} · ${r.latency_ms}ms` : `渠道 #${id} 探活失败: ${r.detail || r.status_code}`, r.ok ? "ok" : "err");
+}
+async function resetCh(id) { await req(`/api/v1/admin/relay/channels/${id}/reset-circuit`, { method: "POST" }, adminToken); flash("已恢复"); loadAdmin(); }
+async function delCh(id) { if (!confirm("确定删除渠道？")) return; await req(`/api/v1/admin/relay/channels/${id}`, { method: "DELETE" }, adminToken); loadAdmin(); }
+async function topupK(id) { const v = prompt("追加金额 USD：", "10"); if (!v || Number(v) <= 0) return; await req(`/api/v1/admin/relay/keys/${id}/topup`, { method: "POST", body: JSON.stringify({ add_usd: Number(v) }) }, adminToken); flash("已加额"); loadAdmin(); }
+async function revokeK(id) { if (!confirm("确定秒级吊销该 Key？")) return; await req(`/api/v1/admin/relay/keys/${id}/revoke`, { method: "POST" }, adminToken); flash("已吊销"); loadAdmin(); }
+
+loadUser();
+</script>
+</body>
+</html>

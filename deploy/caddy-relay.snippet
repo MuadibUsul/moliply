@@ -1,13 +1,19 @@
-# Caddy vhost snippet for api.moliply.shop (append to /opt/caddy/sites-enabled/30-moliply.caddy)
-# Requires DNS A record: api.moliply.shop -> 192.255.140.230
+# Caddy vhost snippet for api.moliply.shop
+# Serves BOTH the standalone web portal (/) + unified /api/* auth/admin routes
+# AND the native AI pass-through endpoints (/v1/*, /v1beta/*, /healthz).
 api.moliply.shop {
     encode zstd gzip
-    rewrite * /relay{uri}
-    reverse_proxy 172.18.0.1:18080 {
-        flush_interval -1
-        transport http {
-            read_timeout 300s
-            write_timeout 300s
+    handle /api/* {
+        reverse_proxy 172.19.0.1:18080
+    }
+    handle {
+        rewrite * /relay{uri}
+        reverse_proxy 172.19.0.1:18080 {
+            flush_interval -1
+            transport http {
+                read_timeout 300s
+                write_timeout 300s
+            }
         }
     }
 }

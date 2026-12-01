@@ -14,11 +14,12 @@ import json
 import logging
 import time
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, AsyncIterator
 
 import httpx
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -367,6 +368,36 @@ async def _proxy_request(
         adapters.protocol_error_response(protocol, last_status, last_error, "upstream_error"),
         status_code=last_status,
     )
+
+
+CONSOLE_HTML_PATH = Path(__file__).with_name("console.html")
+
+
+@router.get("/", response_class=HTMLResponse)
+async def relay_portal_home() -> HTMLResponse:
+    """Standalone web console for `https://api.moliply.shop/`."""
+    return HTMLResponse(CONSOLE_HTML_PATH.read_text(encoding="utf-8"))
+
+
+@router.get("/v1/pricing")
+async def relay_public_pricing(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Public model pricing table (USD per 1M tokens) for the standalone relay portal."""
+    specs = pricing._load_prices(db)
+    return {
+        "currency": "USD",
+        "unit": "per_1m_tokens",
+        "models": [
+            {
+                "model": s.model_pattern,
+                "protocol": s.protocol,
+                "input_per_1m": float((s.input_per_1m * s.retail_multiplier).quantize(Decimal("0.0001"))),
+                "output_per_1m": float((s.output_per_1m * s.retail_multiplier).quantize(Decimal("0.0001"))),
+                "cache_write_per_1m": float((s.cache_write_per_1m * s.retail_multiplier).quantize(Decimal("0.0001"))),
+                "cache_read_per_1m": float((s.cache_read_per_1m * s.retail_multiplier).quantize(Decimal("0.0001"))),
+            }
+            for s in sorted(specs, key=lambda x: (x.protocol, x.model_pattern))
+        ],
+    }
 
 
 @router.get("/healthz")
