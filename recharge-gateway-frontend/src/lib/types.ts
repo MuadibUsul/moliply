@@ -248,6 +248,19 @@ export type AdminStats = {
 
 export type AdminOverview = {
   stats: AdminStats;
+  unit_economics?: {
+    window_days: number;
+    paid_orders_period: number;
+    revenue_period_cny: number;
+    estimated_cost_cny: number;
+    estimated_profit_cny: number;
+    gross_margin_percent: number;
+    avg_order_value_cny: number;
+    repeat_buyer_rate_percent: number;
+    channel_breakdown: Record<string, number>;
+    affiliate_partners: number;
+    affiliate_commission_cny: number;
+  };
   trend: { date: string; key: string; count: number }[];
   channels: {
     name: string;

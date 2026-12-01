@@ -92,6 +92,11 @@ fi
 if [ -n "${BACKUP_RSYNC_TARGET:-}" ] && command -v rsync >/dev/null 2>&1; then
   rsync -az --chmod=F600 "$BACKUP_DIR/" "$BACKUP_RSYNC_TARGET"
 fi
+if [ -n "${BACKUP_RCLONE_REMOTE:-}" ] && command -v rclone >/dev/null 2>&1; then
+  rclone copy "$BACKUP_DIR" "$BACKUP_RCLONE_REMOTE" --transfers 2 --quiet || echo "[$(date -Is)] WARN: rclone offsite sync failed" >&2
+elif [ -n "${BACKUP_S3_URI:-}" ] && command -v aws >/dev/null 2>&1; then
+  aws s3 sync "$BACKUP_DIR" "$BACKUP_S3_URI" --only-show-errors || echo "[$(date -Is)] WARN: S3/R2 offsite sync failed" >&2
+fi
 
 find "$BACKUP_DIR/db" -type f -name 'moliply-*.dump*' -mtime "+$KEEP_DAYS" -delete
 find "$BACKUP_DIR/cce" -type f -name 'cce-*.sqlite3*' -mtime "+$KEEP_DAYS" -delete

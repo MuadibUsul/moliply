@@ -198,6 +198,47 @@ export default function AdminOverviewPage() {
         />
       </div>
 
+      {data?.unit_economics && (
+        <div className="mt-4 grid gap-3 rounded-2xl border border-white/[0.06] bg-[#0a111e]/80 p-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-xl border border-emerald-400/15 bg-emerald-500/[0.05] px-4 py-3">
+            <p className="text-[10px] uppercase tracking-[0.14em] text-emerald-300/80">
+              近 {data.unit_economics.window_days} 天预估毛利
+            </p>
+            <p className="mt-2 font-display text-2xl font-semibold text-emerald-300">
+              {formatMoney(data.unit_economics.estimated_profit_cny)}
+            </p>
+            <p className="mt-1 text-[10px] text-slate-500">
+              毛利率 {data.unit_economics.gross_margin_percent.toFixed(1)}% · 预估成本 {formatMoney(data.unit_economics.estimated_cost_cny)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
+            <p className="text-[10px] uppercase tracking-[0.14em] text-slate-500">平均客单价 (AOV)</p>
+            <p className="mt-2 font-display text-2xl font-semibold text-slate-100">
+              {formatMoney(data.unit_economics.avg_order_value_cny)}
+            </p>
+            <p className="mt-1 text-[10px] text-slate-500">
+              周期成交 {data.unit_economics.paid_orders_period} 单 · 流水 {formatMoney(data.unit_economics.revenue_period_cny)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
+            <p className="text-[10px] uppercase tracking-[0.14em] text-slate-500">老客复购率</p>
+            <p className="mt-2 font-display text-2xl font-semibold text-cyan-300">
+              {data.unit_economics.repeat_buyer_rate_percent.toFixed(1)}%
+            </p>
+            <p className="mt-1 text-[10px] text-slate-500">全站复购 ≥ 2 单买家占比（含 27 天自动召回）</p>
+          </div>
+          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
+            <p className="text-[10px] uppercase tracking-[0.14em] text-slate-500">AFF 分销 & 通道成本</p>
+            <p className="mt-2 font-display text-2xl font-semibold text-brand-300">
+              {data.unit_economics.affiliate_partners} 位伙伴
+            </p>
+            <p className="mt-1 text-[10px] text-slate-500">
+              累计佣金 {formatMoney(data.unit_economics.affiliate_commission_cny)} · 菲区 {data.unit_economics.channel_breakdown?.SELF_VCC_PH || 0} / 美区 {data.unit_economics.channel_breakdown?.SELF_VCC_US || 0}
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.55fr_0.85fr]">
         <section className="admin-card">
           <div className="flex items-center justify-between">

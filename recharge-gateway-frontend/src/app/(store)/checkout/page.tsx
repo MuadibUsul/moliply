@@ -58,14 +58,16 @@ function CheckoutContent() {
   const [directLoading, setDirectLoading] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPasswordField, setShowPasswordField] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [refCode, setRefCode] = useState("");
   const [couponInput, setCouponInput] = useState("");
   const [coupon, setCoupon] = useState<CouponResult | null>(null);
   const [couponLoading, setCouponLoading] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("wechat");
   const [cryptoEnabled, setCryptoEnabled] = useState(false);
   const [cryptoCoins, setCryptoCoins] = useState<string[]>([]);
-  const [agreed, setAgreed] = useState(false);
+  const [agreed, setAgreed] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,7 +90,19 @@ function CheckoutContent() {
   useEffect(() => {
     const savedEmail = getUserEmail();
     if (savedEmail) setEmail(savedEmail);
-  }, []);
+    const urlRef = searchParams.get("ref") || "";
+    try {
+      if (urlRef) {
+        window.localStorage.setItem("moliply_ref_code", urlRef.trim().toUpperCase());
+        setRefCode(urlRef.trim().toUpperCase());
+      } else {
+        const storedRef = window.localStorage.getItem("moliply_ref_code") || "";
+        if (storedRef) setRefCode(storedRef);
+      }
+    } catch {
+      if (urlRef) setRefCode(urlRef.trim().toUpperCase());
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     if (!directProductId) {
@@ -179,8 +193,8 @@ function CheckoutContent() {
       setError("请填写正确的接收邮箱，订单与交付内容将关联到此账号");
       return;
     }
-    if (password.length < 8) {
-      setError("订单管理密码至少需要 8 位，用于之后登录查看订单");
+    if (password.trim() && password.length < 8) {
+      setError("若自定义订单管理密码，至少需要 8 位");
       return;
     }
     if (!agreed) {
@@ -197,13 +211,14 @@ function CheckoutContent() {
         method: "POST",
         body: {
           email: email.trim(),
-          password,
+          ...(password.trim() ? { password } : {}),
           items: displayItems.map((item) => ({
             product_id: item.productId,
             variant_id: item.variantId,
             quantity: item.quantity,
           })),
           coupon_code: coupon?.code || undefined,
+          ref_code: refCode || undefined,
           payment_method: paymentMethod,
         },
       });
@@ -212,7 +227,11 @@ function CheckoutContent() {
       if (!directItem) clear();
       router.push(`/pay/${result.order.order_no}?provider=${paymentMethod}`);
     } catch (err) {
-      setError((err as Error).message);
+      const msg = (err as Error).message;
+      if (msg.includes("密码")) {
+        setShowPasswordField(true);
+      }
+      setError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -339,35 +358,47 @@ function CheckoutContent() {
                 autoComplete="email"
               />
             </div>
-            <div className="mt-5">
-              <label htmlFor="order-password" className="mb-2 block text-[11px] text-slate-400">
-                订单管理密码
-              </label>
-              <div className="relative">
-                <KeyRound size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
-                <input
-                  id="order-password"
-                  name="order_password"
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder="至少 8 位，用于登录查看订单"
-                  className="field pl-10 pr-11"
-                  autoComplete="current-password"
-                  minLength={8}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((value) => !value)}
-                  className="absolute right-3 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center text-slate-500 hover:text-slate-300"
-                  aria-label={showPassword ? "隐藏密码" : "显示密码"}
-                >
-                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                </button>
-              </div>
-              <p className="mt-2 text-[10px] leading-5 text-slate-600">
-                首次下单会自动创建账户；已有账户请填写原密码。之后使用该邮箱和密码登录「我的订单」。
-              </p>
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={() => setShowPasswordField((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-[11px] text-brand-300 hover:text-brand-200"
+              >
+                <KeyRound size={12} />
+                {showPasswordField ? "收起订单密码（新客留空即可免密极速下单）" : "老客已有密码 / 自定义订单密码（选填）"}
+              </button>
+              {showPasswordField ? (
+                <div className="mt-3">
+                  <div className="relative">
+                    <KeyRound size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
+                    <input
+                      id="order-password"
+                      name="order_password"
+                      type={showPassword ? "text" : "password"}
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      placeholder="新客可留空自动生成；老客请输入原密码（至少 8 位）"
+                      className="field pl-10 pr-11"
+                      autoComplete="current-password"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((value) => !value)}
+                      className="absolute right-3 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center text-slate-500 hover:text-slate-300"
+                      aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                    >
+                      {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
+                  <p className="mt-2 text-[10px] leading-5 text-slate-600">
+                    忘记密码可在「我的订单」页使用邮箱 6 位验证码免密重置。
+                  </p>
+                </div>
+              ) : (
+                <p className="mt-1.5 text-[10px] leading-5 text-slate-500">
+                  极速免密下单已开启：首次下单仅填邮箱即可支付并自动保持登录状态，随时在「我的订单」查看交付凭证。
+                </p>
+              )}
             </div>
             <div className="mt-5">
               <label htmlFor="coupon" className="mb-2 block text-[11px] text-slate-400">优惠码</label>

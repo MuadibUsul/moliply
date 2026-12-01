@@ -255,6 +255,25 @@ export default function AdminCardsPage() {
     }
   }
 
+  async function mintApiCard() {
+    if (!window.confirm("确认通过 A/B 双轨发卡 API（Lithic / USDT 卡台）实时开具 1 张 $22 美区虚拟卡并入池？")) return;
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await api<{ id: number; provider: string; card_masked: string; available_balance: number }>(
+        "/api/v1/admin/cards/mint?spend_limit_usd=22&zip_code=97204&max_bind_count=1",
+        { method: "POST" },
+      );
+      setNotice(`API 开卡成功：#${res.id}（${res.provider} · ${res.card_masked} · $${res.available_balance.toFixed(2)}）`);
+      await load();
+    } catch (err) {
+      setError(handleAdminError(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const pendingClose = pool?.pending_close || [];
   const policyHint = ROUTING_OPTIONS.find((option) => option.key === policy)?.hint || "";
 
@@ -269,6 +288,10 @@ export default function AdminCardsPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => void load()} className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.08] text-slate-500 hover:text-slate-200" aria-label="刷新">
             <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+          </button>
+          <button type="button" onClick={() => void mintApiCard()} disabled={saving} className="btn-soft py-2.5">
+            <CreditCard size={14} />
+            API 一键开卡
           </button>
           <button type="button" onClick={() => { setImportOpen(true); setImportResult(null); }} className="btn-secondary py-2.5">
             <Upload size={14} />

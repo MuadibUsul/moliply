@@ -324,3 +324,95 @@ def test_disposable_email_blocked_and_new_buyer_large_order_held_until_approved(
     )
     assert approve_resp.status_code == 200, approve_resp.text
     assert approve_resp.json()["order"]["status"] == "DELIVERED"
+
+
+def test_express_checkout_aff_commission_reseller_api_and_unit_economics(client, db, admin_headers):
+    """Verify email-only express checkout, AFF referral commission, B2B Reseller API, and admin unit economics."""
+    prod = (
+        db.query(Product)
+        .filter(Product.delivery_type == DeliveryType.ACTIVATION_CODE, Product.active.is_(True))
+        .first()
+    )
+    assert prod is not None
+
+    # 1. Create an AFF + B2B Reseller partner with 20% rate and ¥500 prepaid balance
+    partner_resp = client.post(
+        "/api/v1/admin/affiliates?code=KOL888&name=AI-KOL&commission_rate=0.2&enable_reseller_api=true&initial_balance_cny=500",
+        headers=admin_headers,
+    )
+    assert partner_resp.status_code == 200, partner_resp.text
+    partner = partner_resp.json()
+    reseller_key = partner["reseller_api_key"]
+    assert reseller_key.startswith("moli_res_")
+
+    # 2. First-time buyer checks out with EMAIL ONLY (no password) + ref_code=KOL888
+    order_resp = client.post(
+        "/api/v1/store/orders",
+        json={
+            "email": "express.new@gmail.com",
+            "items": [{"product_id": prod.id, "quantity": 1}],
+            "ref_code": "KOL888",
+            "payment_method": "wechat",
+        },
+    )
+    assert order_resp.status_code == 201, order_resp.text
+    order_body = order_resp.json()
+    assert order_body["auto_password_created"] is True
+    user_token = order_body["user_token"]
+    order_no = order_body["order"]["order_no"]
+
+    # Unauthenticated replay with same existing email & no password is blocked (401)
+    hijack_resp = client.post(
+        "/api/v1/store/orders",
+        json={
+            "email": "express.new@gmail.com",
+            "items": [{"product_id": prod.id, "quantity": 1}],
+            "payment_method": "wechat",
+        },
+    )
+    assert hijack_resp.status_code == 401
+
+    # Authenticated returning buyer with Bearer token can place another order without re-typing password
+    returning_resp = client.post(
+        "/api/v1/store/orders",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json={
+            "email": "express.new@gmail.com",
+            "items": [{"product_id": prod.id, "quantity": 1}],
+            "payment_method": "wechat",
+        },
+    )
+    assert returning_resp.status_code == 201, returning_resp.text
+
+    # Settle first order -> AFF commission automatically attributed to KOL888
+    settle_resp = client.post(
+        f"/api/v1/store/orders/{order_no}/mock-settle?channel=wechat",
+        headers={"Authorization": f"Bearer {user_token}"},
+    )
+    assert settle_resp.status_code == 200, settle_resp.text
+
+    aff_list = client.get("/api/v1/admin/affiliates", headers=admin_headers).json()["items"]
+    kol = next(item for item in aff_list if item["code"] == "KOL888")
+    assert kol["commission_earned_cny"] > 0
+
+    # 3. B2B Reseller API purchases directly from prepaid balance and receives instant delivery
+    reseller_order = client.post(
+        "/api/v1/store/reseller/orders",
+        headers={"X-Reseller-Key": reseller_key},
+        json={
+            "email": "reseller.enduser@gmail.com",
+            "items": [{"product_id": prod.id, "quantity": 1}],
+        },
+    )
+    assert reseller_order.status_code == 201, reseller_order.text
+    res_body = reseller_order.json()
+    assert res_body["order"]["status"] == "DELIVERED"
+    assert res_body["remaining_balance_cny"] < 500.0
+
+    # 4. Admin overview returns real unit_economics metrics
+    ov = client.get("/api/v1/admin/overview?days=30", headers=admin_headers)
+    assert ov.status_code == 200, ov.text
+    ue = ov.json()["unit_economics"]
+    assert ue["revenue_period_cny"] > 0
+    assert "estimated_profit_cny" in ue
+    assert "repeat_buyer_rate_percent" in ue

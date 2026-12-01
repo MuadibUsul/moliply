@@ -77,13 +77,14 @@ function AdminOrdersContent() {
     void load();
   }, [load]);
 
-  async function orderAction(action: "mark-paid" | "fulfill" | "cancel" | "refund" | "resend-email") {
+  async function orderAction(action: "mark-paid" | "fulfill" | "cancel" | "refund" | "refund-and-revoke" | "resend-email") {
     if (!selected) return;
     const prompts: Record<string, string> = {
       "mark-paid": "确认将该订单标记为已支付并发货？",
       fulfill: "确认重新执行自动发货？",
       cancel: "确认取消该待支付订单？",
       refund: "确认对该订单执行退款？未使用的已发卡密将被自动作废。",
+      "refund-and-revoke": "确认执行「退款并 1 秒远端吊销」？该订单的激活码将立即作废，且已交付的 CCE 隧道 Key 将立即远端断网吊销！",
       "resend-email": "确认向客户邮箱补发一次交付通知邮件？",
     };
     if (!window.confirm(prompts[action])) return;
@@ -94,6 +95,15 @@ function AdminOrdersContent() {
       if (action === "resend-email") {
         await api(`/api/v1/admin/orders/${selected.order_no}/resend-email`, { method: "POST" });
         setNotice("交付邮件已重新发送");
+      } else if (action === "refund-and-revoke") {
+        const res = await api<{ disabled_codes: number; revoked_cce_keys: number }>(
+          `/api/v1/admin/orders/${selected.order_no}/refund-and-revoke?reason=${encodeURIComponent("后台一键退款吊销")}`,
+          { method: "POST" },
+        );
+        setNotice(`已退款并吊销权益：作废卡密 ${res.disabled_codes} 张，远端断网吊销 CCE Key ${res.revoked_cce_keys} 个`);
+        await load();
+        const refreshed = await api<OrderResponse>(`/api/v1/admin/orders/${selected.order_no}`);
+        setSelected(refreshed.order);
       } else {
         const result = await api<OrderResponse>(`/api/v1/admin/orders/${selected.order_no}/${action}`, {
           method: "POST",
@@ -397,10 +407,10 @@ function AdminOrdersContent() {
                     <button
                       type="button"
                       disabled={actionLoading}
-                      onClick={() => void orderAction("refund")}
-                      className="rounded-lg border border-rose-400/25 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-200 hover:bg-rose-500/20 disabled:opacity-40"
+                      onClick={() => void orderAction("refund-and-revoke")}
+                      className="rounded-lg border border-rose-400/35 bg-rose-500/15 px-3 py-2 text-[11px] font-medium text-rose-200 hover:bg-rose-500/25 disabled:opacity-40"
                     >
-                      退款并作废未用卡密
+                      一键退款并吊销权益（含 CCE 断网）
                     </button>
                   </>
                 )}

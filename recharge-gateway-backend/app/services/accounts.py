@@ -122,6 +122,48 @@ def get_or_create_user(db: Session, email: str, password: str) -> tuple[User, bo
     return user, True
 
 
+def get_or_create_express_user(
+    db: Session,
+    email: str,
+    password: str | None,
+    *,
+    authenticated_user: User | None = None,
+) -> tuple[User, bool, bool]:
+    """Express checkout account resolver.
+
+    Returns ``(user, account_created, auto_password_created)``.
+    - If ``authenticated_user`` already owns ``email``, reuse their session without re-entering password.
+    - If ``password`` is provided, verify/create via :func:`get_or_create_user`.
+    - If ``password`` is omitted for a brand-new email, auto-generate a strong random password so
+      first-time buyers can check out with email-only (zero friction) and reset password via OTP later.
+    - If ``password`` is omitted for an existing email without an active session, reject with 401 so
+      nobody can attach orders to or hijack an existing buyer's account.
+    """
+    normalized = normalize_email(email)
+    if authenticated_user is not None and authenticated_user.email == normalized:
+        authenticated_user.last_login_at = utcnow()
+        db.add(authenticated_user)
+        db.commit()
+        db.refresh(authenticated_user)
+        return authenticated_user, False, False
+
+    if password:
+        user, created = get_or_create_user(db, normalized, password)
+        return user, created, False
+
+    existing = find_user(db, normalized)
+    if existing is not None:
+        raise AccountError(
+            "PASSWORD_REQUIRED_EXISTING_EMAIL",
+            "该邮箱已有订单账户，请展开填写您的订单密码，或在「我的订单」页用邮箱验证码免密找回",
+            401,
+        )
+
+    auto_pass = secrets.token_urlsafe(18)
+    user, created = get_or_create_user(db, normalized, auto_pass)
+    return user, created, True
+
+
 def authenticate_user(db: Session, email: str, password: str) -> User:
     user = find_user(db, email)
     if not user or not verify_password(password, user.password_hash):

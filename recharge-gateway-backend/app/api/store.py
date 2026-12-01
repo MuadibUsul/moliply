@@ -122,8 +122,28 @@ def coupon_validate(payload: CouponValidateRequest, request: Request, db: Sessio
 @router.post("/orders", status_code=201)
 @limiter.limit("20/minute")
 def create_order(payload: OrderCreateRequest, request: Request, db: Session = Depends(get_db)) -> dict:
+    from app.security import decode_user_token
+
+    auth_user: User | None = None
+    auth_header = request.headers.get("authorization", "")
+    if auth_header.lower().startswith("bearer "):
+        raw_tok = auth_header[7:].strip()
+        if raw_tok:
+            try:
+                tok_data = decode_user_token(raw_tok)
+                candidate = db.get(User, int(tok_data.get("sub", 0)))
+                if candidate and candidate.token_version == int(tok_data.get("ver", -1)):
+                    auth_user = candidate
+            except Exception:  # noqa: BLE001
+                auth_user = None
+
     try:
-        user, account_created = accounts.get_or_create_user(db, str(payload.email), payload.password)
+        user, account_created, auto_password_created = accounts.get_or_create_express_user(
+            db,
+            str(payload.email),
+            payload.password,
+            authenticated_user=auth_user,
+        )
     except accounts.AccountError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
@@ -135,6 +155,7 @@ def create_order(payload: OrderCreateRequest, request: Request, db: Session = De
         coupon_code=payload.coupon_code,
         client_ip=client_ip(request),
         user_agent=request.headers.get("user-agent", "")[:200],
+        ref_code=payload.ref_code,
     )
     user_token, _ = create_user_token(user)
     return {
@@ -143,6 +164,66 @@ def create_order(payload: OrderCreateRequest, request: Request, db: Session = De
         "user_token": user_token,
         "user_email": user.email,
         "account_created": account_created,
+        "auto_password_created": auto_password_created,
+    }
+
+
+@router.get("/reseller/balance")
+def reseller_balance(request: Request, db: Session = Depends(get_db)) -> dict:
+    from app.services import growth
+
+    key = request.headers.get("x-reseller-key", "")
+    found = growth.find_partner_by_api_key(db, key)
+    if not found:
+        raise HTTPException(status_code=401, detail="无效的代理 API Key")
+    code, entry = found
+    return {
+        "code": code,
+        "name": entry.get("name", code),
+        "balance_cny": round(float(entry.get("balance_cny", 0.0)), 2),
+        "discount_rate": float(entry.get("commission_rate", 0.10)),
+        "orders_count": int(entry.get("orders_count", 0)),
+    }
+
+
+@router.post("/reseller/orders", status_code=201)
+@limiter.limit("60/minute")
+def reseller_create_order(payload: OrderCreateRequest, request: Request, db: Session = Depends(get_db)) -> dict:
+    """B2B Wholesale Reseller API: authenticates via X-Reseller-Key, debits prepaid balance, and auto-delivers."""
+    from app.services import growth
+
+    key = request.headers.get("x-reseller-key", "")
+    found = growth.find_partner_by_api_key(db, key)
+    if not found:
+        raise HTTPException(status_code=401, detail="无效的代理 API Key")
+    partner_code, entry = found
+    discount_rate = float(entry.get("commission_rate", 0.10))
+
+    order = order_service.create_order(
+        db,
+        email=str(payload.email),
+        items=payload.items,
+        coupon_code=None,
+        client_ip=client_ip(request),
+        user_agent=f"reseller:{partner_code}",
+        ref_code=partner_code,
+    )
+    wholesale_cost = (order.amount * Decimal(str(max(0.1, 1.0 - discount_rate)))).quantize(Decimal("0.01"))
+    try:
+        remaining = growth.deduct_reseller_balance(db, partner_code, wholesale_cost, order.order_no)
+    except ValueError as exc:
+        order.status = OrderStatus.CANCELLED
+        db.add(order)
+        db.commit()
+        raise HTTPException(status_code=402, detail=str(exc)) from exc
+
+    order_service.mark_order_paid(db, order, f"reseller:{partner_code}", f"RES-{order.order_no}")
+    db.refresh(order)
+    return {
+        "partner": partner_code,
+        "wholesale_cost_cny": float(wholesale_cost),
+        "remaining_balance_cny": remaining,
+        "order": order_service.serialize_order(db, order, reveal=True, reveal_email=True),
     }
 
 

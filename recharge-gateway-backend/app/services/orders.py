@@ -138,6 +138,7 @@ def create_order(
     client_ip: str,
     user_id: int | None = None,
     user_agent: str = "",
+    ref_code: str | None = None,
 ) -> Order:
     from contextlib import nullcontext
     from app.services.locks import redis_lock
@@ -200,6 +201,7 @@ def create_order(
             client_ip=client_ip,
             user_id=user_id,
             user_agent=user_agent,
+            ref_code=ref_code,
         )
 
 
@@ -401,6 +403,7 @@ def _create_order_locked(
     client_ip: str,
     user_id: int | None = None,
     user_agent: str = "",
+    ref_code: str | None = None,
 ) -> Order:
     order = Order(
         order_no=generate_order_no(db),
@@ -486,13 +489,15 @@ def _create_order_locked(
     order.discount_amount = discount
     order.coupon_code = coupon.code if coupon else None
     db.add(order)
+    clean_ref = "".join(ch for ch in (ref_code or "").strip().upper() if ch.isalnum() or ch in {"_", "-"})[:24]
+    ref_fragment = f" ref={clean_ref}" if clean_ref else ""
     db.add(
         AuditLog(
             actor="customer",
             action="order.create",
             entity_type="order",
             entity_id=order.order_no,
-            detail=f"amount={order.amount} ua={(user_agent or '')[:160]}".strip(),
+            detail=f"amount={order.amount}{ref_fragment} ua={(user_agent or '')[:140]}".strip(),
             ip=client_ip,
         )
     )
@@ -866,6 +871,12 @@ def mark_order_paid(db: Session, order: Order, provider: str, trade_no: str) -> 
     db.commit()
     db.refresh(order)
     fulfill_order(db, order)
+    try:
+        from app.services import growth
+
+        growth.attribute_order_commission(db, order)
+    except Exception:  # noqa: BLE001
+        logger.debug("Affiliate commission attribution skipped for %s", order.order_no, exc_info=False)
     if late_recovery:
         feishu.dispatch_event(
             "order.paid",

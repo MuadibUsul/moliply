@@ -153,7 +153,7 @@ services:
       - moliply_artifacts:/artifacts
     command: ["celery", "-A", "app.tasks.celery_worker.celery_app", "worker", "-l", "INFO", "-Q", "browser", "--concurrency=1", "-n", "browser@%h"]
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import os, redis; redis.Redis.from_url(os.environ['REDIS_URL'], socket_timeout=2).ping()\" >/dev/null 2>&1 || exit 1"]
+      test: ["CMD", "python", "-c", "import os, redis; redis.Redis.from_url(os.environ['REDIS_URL'], socket_timeout=2).ping()"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -202,7 +202,7 @@ services:
       - moliply_console_data:/data
     command: ["celery", "-A", "app.tasks.celery_worker.celery_app", "worker", "-l", "INFO", "-Q", "fast,celery", "--concurrency=2", "-n", "fast@%h"]
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import os, redis; redis.Redis.from_url(os.environ['REDIS_URL'], socket_timeout=2).ping()\" >/dev/null 2>&1 || exit 1"]
+      test: ["CMD", "python", "-c", "import os, redis; redis.Redis.from_url(os.environ['REDIS_URL'], socket_timeout=2).ping()"]
       interval: 30s
       timeout: 5s
       retries: 3

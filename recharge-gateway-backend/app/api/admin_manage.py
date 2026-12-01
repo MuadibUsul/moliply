@@ -324,6 +324,8 @@ def overview(days: int = Query(default=12, ge=7, le=30), db: Session = Depends(g
         "label": "已启用" if runtime_settings.get_bool("self_vcc_enabled", settings.self_vcc_enabled) else "未启用",
         "detail": "演练模式" if runtime_settings.get_bool("self_vcc_dry_run", settings.self_vcc_dry_run) else "实盘模式",
     }
+    from app.services import growth
+
     return {
         "stats": {
             "orders_total": orders_total,
@@ -339,6 +341,7 @@ def overview(days: int = Query(default=12, ge=7, le=30), db: Session = Depends(g
             "tasks_failed": task_counts.get("FAILED", 0),
             "manual_review": manual_review,
         },
+        "unit_economics": growth.compute_unit_economics(db, days=days),
         "trend": trend,
         "channels": [
             {**upstream, "detail": "模拟模式" if settings.upstream_mode == "mock" else "实盘模式"},
@@ -354,6 +357,54 @@ def overview(days: int = Query(default=12, ge=7, le=30), db: Session = Depends(g
             order_service.serialize_order(db, order, reveal=False, reveal_email=False) for order in latest
         ],
     }
+
+
+@protected.get("/affiliates")
+def admin_list_affiliates(db: Session = Depends(get_db)) -> dict:
+    from app.services import growth
+
+    return {"items": growth.list_partners(db)}
+
+
+@protected.post("/affiliates")
+def admin_create_affiliate(
+    code: str = Query(..., min_length=2, max_length=24),
+    name: str = Query(default="", max_length=64),
+    commission_rate: float = Query(default=0.15, ge=0.0, le=0.5),
+    enable_reseller_api: bool = Query(default=True),
+    initial_balance_cny: float = Query(default=0.0, ge=0.0, le=1_000_000.0),
+    db: Session = Depends(get_db),
+    admin: dict = Depends(require_admin),
+) -> dict:
+    from app.services import growth
+
+    try:
+        return growth.create_partner(
+            db,
+            code=code,
+            name=name or code,
+            commission_rate=commission_rate,
+            enable_reseller_api=enable_reseller_api,
+            initial_balance_cny=initial_balance_cny,
+            actor=admin.get("sub", "admin"),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@protected.post("/affiliates/{code}/topup")
+def admin_topup_affiliate(
+    code: str,
+    amount_cny: float = Query(..., ge=-100_000.0, le=1_000_000.0),
+    db: Session = Depends(get_db),
+    admin: dict = Depends(require_admin),
+) -> dict:
+    from app.services import growth
+
+    try:
+        return growth.topup_partner(db, code, amount_cny, actor=admin.get("sub", "admin"))
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @protected.get("/orders")

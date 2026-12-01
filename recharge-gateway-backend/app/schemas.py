@@ -39,10 +39,20 @@ class OrderItemIn(StrictModel):
 
 class OrderCreateRequest(StrictModel):
     email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
+    password: str | None = Field(default=None, max_length=128)
     items: list[OrderItemIn] = Field(min_length=1, max_length=10)
     coupon_code: str | None = Field(default=None, max_length=32)
+    ref_code: str | None = Field(default=None, max_length=32)
     payment_method: Literal["wechat", "alipay", "crypto"] = "wechat"
+
+    @field_validator("password")
+    @classmethod
+    def _validate_optional_password(cls, value: str | None) -> str | None:
+        if value is None or value == "":
+            return None
+        if len(value) < 8:
+            raise ValueError("订单管理密码至少需要 8 位")
+        return value
 
 
 class UserLoginRequest(StrictModel):

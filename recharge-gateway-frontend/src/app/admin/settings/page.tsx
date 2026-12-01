@@ -742,6 +742,38 @@ export default function AdminSettingsPage() {
           </div>
         </Section>
 
+        <Section icon={ShieldCheck} title="交易风控与限频防刷" description="控制大额/小额下单频率、支付 IP 一致性、同 IP 多号拦截与未支付单上限，保存后 2 秒内生效。">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Toggle
+              label="启用交易风控与限频保护"
+              description="生产环境建议常开；拦截一次性临时邮箱、大额/小额刷单与同 IP 多号操作"
+              checked={bool("order_risk_limits_enabled", true)}
+              onChange={(checked) => setValue("order_risk_limits_enabled", checked)}
+            />
+            <Toggle
+              label="支付 IP 必须与下单 IP 一致"
+              description="防止异地代付或扫单；IP 不一致时拦截支付并写入安全审计日志"
+              checked={bool("enforce_payment_ip_match", true)}
+              onChange={(checked) => setValue("enforce_payment_ip_match", checked)}
+            />
+            <Field label="大额订单门槛（元）" hint="满该金额按大额周期限单，默认 ¥200">
+              <input type="number" value={text("large_order_threshold_cny", "200")} onChange={(event) => setValue("large_order_threshold_cny", event.target.value)} className="admin-input w-full py-2.5" />
+            </Field>
+            <Field label="大额订单限单周期（小时）" hint="每人/每 IP 在该周期内限 1 单，默认 24 小时">
+              <input type="number" value={text("large_order_window_hours", "24")} onChange={(event) => setValue("large_order_window_hours", event.target.value)} className="admin-input w-full py-2.5" />
+            </Field>
+            <Field label="小额订单冷却时间（分钟）" hint="低于大额门槛的订单每人每 N 分钟限 1 单，默认 30 分钟">
+              <input type="number" value={text("small_order_cooldown_minutes", "30")} onChange={(event) => setValue("small_order_cooldown_minutes", event.target.value)} className="admin-input w-full py-2.5" />
+            </Field>
+            <Field label="未支付单并发上限（邮箱 / IP）" hint="防止连续下未支付单耗尽资源">
+              <div className="grid grid-cols-2 gap-2">
+                <input type="number" value={text("max_pending_orders_per_email", "3")} onChange={(event) => setValue("max_pending_orders_per_email", event.target.value)} className="admin-input w-full py-2.5" placeholder="单邮箱上限" />
+                <input type="number" value={text("max_pending_orders_per_ip", "5")} onChange={(event) => setValue("max_pending_orders_per_ip", event.target.value)} className="admin-input w-full py-2.5" placeholder="单 IP 上限" />
+              </div>
+            </Field>
+          </div>
+        </Section>
+
         <Section icon={MessageCircle} title="SMTP 发货邮件（可选）" description="系统不依赖邮件；配置后支付与 JIT 交付完成会自动异步发信。">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="SMTP 主机">
