@@ -117,34 +117,34 @@ export default function HomePage() {
 
           <div className="relative z-0 mx-auto w-full max-w-[580px]">
             <div className="rounded-xl border border-[#3B60C5]/40 bg-[#FFF9EE] p-3.5 shadow-[8px_8px_0_rgba(59,96,197,0.28)]">
-              <div className="overflow-hidden rounded-lg border border-[#3B60C5]/25">
+              <div className="overflow-hidden rounded-lg border border-[#3B60C5]/25 bg-white">
                 <img
-                  src="/characters/moliply-architect.jpg"
-                  alt="MOLIPLY AI Architect"
+                  src="/characters/hero-banner.webp"
+                  alt="AI 娘化角色大合照"
                   className="aspect-[16/9] w-full object-cover"
                 />
               </div>
               <div className="mt-2.5 flex items-center justify-between border-b border-dashed border-[#3B60C5]/25 pb-2 font-mono text-[10.5px] font-semibold tracking-wider text-[#3B60C5]">
-                <span>FIG. 00 // MOLIPLY AI ECOSYSTEM</span>
+                <span>FIG. 00 // AI GIJINKA ECOSYSTEM</span>
                 <a href="https://moliply.com" target="_blank" rel="noreferrer" className="underline hover:text-[#254399]">
                   MOLIPLY.COM RELAY ↗
                 </a>
               </div>
               <div className="mt-3 grid grid-cols-3 gap-2.5">
                 {[
-                  { name: "Claude Pro", tag: "UNIT-01", img: "/characters/claude-gijinka.jpg", href: "/products/claude-pro-account" },
-                  { name: "ChatGPT Plus", tag: "UNIT-02", img: "/characters/chatgpt-gijinka.jpg", href: "/products/chatgpt-plus-1m-recharge" },
-                  { name: "Gemini Pro", tag: "UNIT-03", img: "/characters/gemini-gijinka.jpg", href: "/products/gemini-advanced-family-1m" },
+                  { name: "Claude 娘", tag: "Pro 独享", img: "/characters/claude.webp", href: "/products/claude-pro-account" },
+                  { name: "GPT 娘", tag: "Plus 代充", img: "/characters/gpt.webp", href: "/products/chatgpt-plus-1m-recharge" },
+                  { name: "Gemini 娘", tag: "家庭车位", img: "/characters/gemini.webp", href: "/products/gemini-advanced-family-1m" },
                 ].map((unit) => (
                   <Link
-                    key={unit.tag}
+                    key={unit.name}
                     href={unit.href}
-                    className="group overflow-hidden rounded-lg border border-[#3B60C5]/25 bg-[#FDF2DE] p-1.5 transition hover:-translate-y-0.5 hover:border-[#3B60C5] hover:shadow-[3px_3px_0_#3B60C5]"
+                    className="group overflow-hidden rounded-lg border border-[#3B60C5]/25 bg-white p-1.5 transition hover:-translate-y-0.5 hover:border-[#3B60C5] hover:shadow-[3px_3px_0_#3B60C5]"
                   >
                     <img
                       src={unit.img}
                       alt={unit.name}
-                      className="aspect-square w-full rounded object-cover"
+                      className="aspect-[4/5] w-full rounded bg-white object-contain"
                     />
                     <div className="mt-1.5 flex items-center justify-between px-0.5 font-mono text-[10px]">
                       <span className="font-bold text-[#141D38]">{unit.name}</span>
