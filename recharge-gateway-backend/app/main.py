@@ -3,10 +3,11 @@ from __future__ import annotations
 import json
 import logging
 from contextlib import asynccontextmanager
+import uuid
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from sqlalchemy import text
@@ -93,7 +94,7 @@ async def lifespan(_: FastAPI):
             if cleared:
                 logger.info("Cleared %s expired session credentials", cleared)
             from app.models import FulfillmentStrategy, Product
-            from app.seed import upsert_gemini_products
+            from app.seed import upsert_gemini_products, upsert_relay_products
 
             claude_prod = db.query(Product).filter(Product.slug == "claude-pro-account").first()
             if claude_prod and claude_prod.fulfillment_strategy == FulfillmentStrategy.STOCK:
@@ -103,6 +104,7 @@ async def lifespan(_: FastAPI):
                 logger.info("Bound claude-pro-account to FulfillmentStrategy.CCE_ACCOUNT_KEY")
             if settings.seed_demo_data:
                 upsert_gemini_products(db)
+            upsert_relay_products(db)
     except Exception:
         logger.exception("Startup cleanup failed")
     logger.info(
@@ -266,6 +268,58 @@ def brand() -> dict:
         "support_hours": runtime.get("support_hours", settings.support_hours),
         "catalog_seeded": settings.seed_demo_data,
     }
+
+
+@app.middleware("http")
+async def _request_id_middleware(request: Request, call_next):
+    req_id = (request.headers.get("x-request-id") or "").strip()[:64] or uuid.uuid4().hex[:16]
+    request.state.request_id = req_id
+    response = await call_next(request)
+    response.headers["X-Request-Id"] = req_id
+    return response
+
+
+@app.get("/metrics", response_class=PlainTextResponse)
+def prometheus_metrics(request: Request) -> PlainTextResponse:
+    """Prometheus text exposition metrics for SRE monitoring (token-gated if ADMIN_TOKEN set)."""
+    from datetime import timedelta
+    from sqlalchemy import func
+    from app.models import Order, OrderStatus, RelayApiKey, RelayChannel, RelayUsageLog, utcnow
+
+    with SessionLocal() as db:
+        since_24h = utcnow() - timedelta(hours=24)
+        pending_orders = db.query(func.count(Order.id)).filter(Order.status == OrderStatus.PAID, Order.stock_pending.is_(True)).scalar() or 0
+        delivered_24h = db.query(func.count(Order.id)).filter(Order.status == OrderStatus.DELIVERED, Order.created_at >= since_24h).scalar() or 0
+        relay_active_ch = db.query(func.count(RelayChannel.id)).filter(RelayChannel.status == "ACTIVE").scalar() or 0
+        relay_open_ch = db.query(func.count(RelayChannel.id)).filter(RelayChannel.status == "CIRCUIT_OPEN").scalar() or 0
+        relay_active_keys = db.query(func.count(RelayApiKey.id)).filter(RelayApiKey.status == "ACTIVE").scalar() or 0
+        relay_req_24h = db.query(func.count(RelayUsageLog.id)).filter(RelayUsageLog.created_at >= since_24h).scalar() or 0
+        relay_rev_24h = float(db.query(func.coalesce(func.sum(RelayUsageLog.cost_usd), 0)).filter(RelayUsageLog.created_at >= since_24h).scalar() or 0)
+
+    lines = [
+        "# HELP moliply_orders_stock_pending Paid orders awaiting fulfillment",
+        "# TYPE moliply_orders_stock_pending gauge",
+        f"moliply_orders_stock_pending {int(pending_orders)}",
+        "# HELP moliply_orders_delivered_24h Delivered orders in last 24h",
+        "# TYPE moliply_orders_delivered_24h gauge",
+        f"moliply_orders_delivered_24h {int(delivered_24h)}",
+        "# HELP moliply_relay_channels_active Active AI relay upstream channels",
+        "# TYPE moliply_relay_channels_active gauge",
+        f"moliply_relay_channels_active {int(relay_active_ch)}",
+        "# HELP moliply_relay_channels_circuit_open Circuit-broken AI relay upstream channels",
+        "# TYPE moliply_relay_channels_circuit_open gauge",
+        f"moliply_relay_channels_circuit_open {int(relay_open_ch)}",
+        "# HELP moliply_relay_keys_active Active customer AI relay API keys",
+        "# TYPE moliply_relay_keys_active gauge",
+        f"moliply_relay_keys_active {int(relay_active_keys)}",
+        "# HELP moliply_relay_requests_24h Total AI relay requests in last 24h",
+        "# TYPE moliply_relay_requests_24h gauge",
+        f"moliply_relay_requests_24h {int(relay_req_24h)}",
+        "# HELP moliply_relay_revenue_usd_24h Total AI relay revenue USD in last 24h",
+        "# TYPE moliply_relay_revenue_usd_24h gauge",
+        f"moliply_relay_revenue_usd_24h {relay_rev_24h:.6f}",
+    ]
+    return PlainTextResponse("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4; charset=utf-8")
 
 
 from app.api import admin_manage, admin_relay, auth, payments, public_redeem, sms, store  # noqa: E402

@@ -58,6 +58,80 @@ def live_telemetry(request: Request, db: Session = Depends(get_db)) -> dict:
     return telemetry.live_telemetry(db)
 
 
+@router.get("/status")
+@limiter.limit(settings.lookup_rate_limit)
+def public_system_status(request: Request, db: Session = Depends(get_db)) -> dict:
+    """Public real-time platform status for https://moliply.shop/status."""
+    from datetime import timedelta
+    from sqlalchemy import text
+    from app.models import RelayChannel, RelayUsageLog, utcnow
+    from app.services import locks
+
+    db_ok = True
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:  # noqa: BLE001
+        db_ok = False
+
+    redis_ok = True
+    try:
+        r = locks._redis()
+        if r is not None:
+            r.ping()
+    except Exception:  # noqa: BLE001
+        redis_ok = False
+
+    since_24h = utcnow() - timedelta(hours=24)
+    ch_rows = db.query(RelayChannel).all()
+    active_ch = sum(1 for c in ch_rows if c.status == "ACTIVE")
+    degraded_ch = sum(1 for c in ch_rows if c.status in {"CIRCUIT_OPEN", "AUTH_EXPIRED"})
+    avg_ttft = int(
+        db.query(func.coalesce(func.avg(RelayUsageLog.ttft_ms), 0))
+        .filter(RelayUsageLog.created_at >= since_24h, RelayUsageLog.status_code < 400)
+        .scalar()
+        or 0
+    )
+    cce_pool = cce_delivery.pool_overview()
+
+    services = [
+        {
+            "key": "storefront",
+            "name": "商城交易与自动发货引擎",
+            "status": "operational" if (db_ok and redis_ok) else "degraded",
+            "detail": "PostgreSQL + Redis 正常 · 24/7 自动锁单交付" if (db_ok and redis_ok) else "存储或缓存波动",
+        },
+        {
+            "key": "relay",
+            "name": "AI API 透明中转站（api.moliply.shop）",
+            "status": "operational" if (active_ch > 0 or len(ch_rows) == 0) else "degraded",
+            "detail": f"活跃上游通道 {active_ch} 条 · 24h 平均首字延迟 {avg_ttft} ms"
+            + (f" · 熔断自愈中 {degraded_ch} 条" if degraded_ch else ""),
+        },
+        {
+            "key": "cce",
+            "name": "Claude 高权重号池（CCE Next-Gen）",
+            "status": "operational" if cce_pool.get("reachable") else "degraded",
+            "detail": (
+                f"现成 Pro {cce_pool.get('ready_pro', 0)} · 成熟白号 {cce_pool.get('mature_free', 0)} · 养号中 {cce_pool.get('warming_free', 0)}"
+                if cce_pool.get("reachable")
+                else "号池控制面维护中"
+            ),
+        },
+        {
+            "key": "fulfillment",
+            "name": "自助兑换 / 接码 / 家庭组履约集群",
+            "status": "operational" if redis_ok else "degraded",
+            "detail": "双队列 Celery 异步履约在线",
+        },
+    ]
+    overall = "operational" if all(s["status"] == "operational" for s in services) else "degraded"
+    return {
+        "overall": overall,
+        "updated_at": utcnow().isoformat() + "Z",
+        "services": services,
+    }
+
+
 @router.get("/products")
 def products(
     db: Session = Depends(get_db),

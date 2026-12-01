@@ -21,6 +21,7 @@ import { BrandTile } from "@/components/BrandTile";
 import { CceBundleDownload } from "@/components/CceBundleDownload";
 import { CopyButton } from "@/components/CopyButton";
 import { OAuthButtons } from "@/components/OAuthButtons";
+import { RelayKeyDeliveryCard } from "@/components/RelayKeyDeliveryCard";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
   ApiError,
@@ -639,7 +640,11 @@ function OrdersContent() {
                                   <span className="text-[10px] text-slate-500">账号凭证</span>
                                   {delivery.payload && <CopyButton value={delivery.payload} label="复制全部" />}
                                 </div>
-                                <AccountCredentialViewer payload={delivery.payload} />
+                                {delivery.kind === "RELAY_API_KEY" ? (
+                                  <RelayKeyDeliveryCard payload={delivery.payload || ""} />
+                                ) : (
+                                  <AccountCredentialViewer payload={delivery.payload} />
+                                )}
                                 {delivery.kind === "CCE_DELIVERY_KEY" && (
                                   <CceBundleDownload orderNo={selected.order_no} deliveryId={delivery.id} />
                                 )}

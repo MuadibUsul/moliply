@@ -232,6 +232,29 @@
       <button class="fpill" data-prov="openai" onclick="setProvFilter('openai', this)">OpenAI (GPT / o3)</button>
       <button class="fpill" data-prov="gemini" onclick="setProvFilter('gemini', this)">Google (Gemini)</button>
     </div>
+
+    <div class="card card-sm" style="margin-bottom:16px">
+      <div class="between" style="margin-bottom:10px">
+        <strong style="font-size:13.5px">交互式成本估算器（含 Prompt Cache 0.1x 省钱测算）</strong>
+        <span class="faint">拖动滑块实时对比 Claude Sonnet 4 / GPT-4o / Gemini 2.5 Pro 费用</span>
+      </div>
+      <div class="grid g3" style="margin-bottom:12px">
+        <div>
+          <div class="between faint"><span>输入 Tokens（万）</span><b id="calcInVal" style="color:#fff">100 万</b></div>
+          <input id="calcIn" type="range" min="10" max="1000" step="10" value="100" oninput="renderCalc()" style="width:100%">
+        </div>
+        <div>
+          <div class="between faint"><span>输出 Tokens（万）</span><b id="calcOutVal" style="color:#fff">20 万</b></div>
+          <input id="calcOut" type="range" min="5" max="500" step="5" value="20" oninput="renderCalc()" style="width:100%">
+        </div>
+        <div>
+          <div class="between faint"><span>Prompt Cache 命中率</span><b id="calcCacheVal" style="color:var(--ok)">70%</b></div>
+          <input id="calcCache" type="range" min="0" max="95" step="5" value="70" oninput="renderCalc()" style="width:100%">
+        </div>
+      </div>
+      <div id="calcGrid" class="grid g3"></div>
+    </div>
+
     <div id="modelsGrid" class="grid g3"></div>
   </section>
 
@@ -595,9 +618,49 @@ async function loadModels() {
     const featured = featuredIds.map((id) => MODELS.find((m) => m.model === id)).filter(Boolean);
     $("featuredModels").innerHTML = (featured.length ? featured : MODELS.slice(0, 6)).map(modelCardHtml).join("");
     renderModels();
+    renderCalc();
     $("pgModel").innerHTML = MODELS.map((m) => `<option value="${m.model}" data-proto="${m.protocol}">${m.provider} · ${m.model}</option>`).join("");
     syncPgHeader();
   } catch {}
+}
+
+function renderCalc() {
+  const inM = Number($("calcIn")?.value || 100) / 100;   // millions
+  const outM = Number($("calcOut")?.value || 20) / 100;  // millions
+  const cachePct = Number($("calcCache")?.value || 70) / 100;
+  if ($("calcInVal")) $("calcInVal").textContent = (inM * 100).toFixed(0) + " 万";
+  if ($("calcOutVal")) $("calcOutVal").textContent = (outM * 100).toFixed(0) + " 万";
+  if ($("calcCacheVal")) $("calcCacheVal").textContent = Math.round(cachePct * 100) + "%";
+  const targets = ["claude-sonnet-4", "gpt-4o", "gemini-2.5-pro"];
+  const picked = targets.map((t) => MODELS.find((m) => m.model === t)).filter(Boolean);
+  if (!$("calcGrid")) return;
+  $("calcGrid").innerHTML = picked.map((m) => {
+    const uncachedIn = inM * (1 - cachePct);
+    const cachedIn = inM * cachePct;
+    const total = uncachedIn * m.input_per_1m + cachedIn * m.cache_read_per_1m + outM * m.output_per_1m;
+    const noCache = inM * m.input_per_1m + outM * m.output_per_1m;
+    const saved = Math.max(0, noCache - total);
+    return `<div class="card card-sm" style="background:rgba(255,255,255,.02)">
+      <div class="between"><code style="font-size:12px">${m.model}</code><span class="prov prov-${m.protocol}">${m.provider}</span></div>
+      <div style="margin-top:6px"><strong style="font-size:19px;color:var(--ok)">$${total.toFixed(2)}</strong> <span class="faint">预估总计</span></div>
+      <div class="faint" style="margin-top:2px">开启缓存立省 <span style="color:var(--cyan)">$${saved.toFixed(2)}</span></div>
+    </div>`;
+  }).join("");
+}
+
+function renderSafeMarkdown(raw) {
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const parts = raw.split(/```(\w*)\n?([\s\S]*?)```/g);
+  let html = "";
+  for (let i = 0; i < parts.length; i += 3) {
+    const txt = esc(parts[i] || "").replace(/`([^`]+)`/g, '<code style="background:rgba(255,255,255,.08);padding:1px 5px;border-radius:4px">$1</code>').replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    html += txt;
+    if (i + 2 < parts.length) {
+      const code = esc(parts[i + 2] || "");
+      html += `<pre style="background:#050810;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:10px;margin:8px 0;overflow-x:auto"><code>${code}</code></pre>`;
+    }
+  }
+  return html;
 }
 
 function setProvFilter(p, btn) {
@@ -726,6 +789,7 @@ $("chatForm").onsubmit = async (e) => {
     }
     const total = Math.round(performance.now() - t0);
     CHAT_HIST.push({ role: "assistant", content: full });
+    aiEl.innerHTML = renderSafeMarkdown(full);
     const meta = document.createElement("div");
     meta.className = "bubble-meta";
     meta.textContent = `TTFT ${ttft || total} ms · 总耗时 ${total} ms · ${model}`;

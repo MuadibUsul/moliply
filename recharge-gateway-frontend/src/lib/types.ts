@@ -69,7 +69,7 @@ export type ProductsResponse = {
 
 export type Delivery = {
   id: number;
-  kind: "ACTIVATION_CODE" | "ACCOUNT_CREDENTIALS" | "CCE_DELIVERY_KEY";
+  kind: "ACTIVATION_CODE" | "ACCOUNT_CREDENTIALS" | "CCE_DELIVERY_KEY" | "RELAY_API_KEY";
   payload: string | null;
   payload_hint: string | null;
   code_status: string | null;

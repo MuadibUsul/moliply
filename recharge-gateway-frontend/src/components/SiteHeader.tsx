@@ -57,6 +57,26 @@ export function SiteHeader() {
                 {link.label}
               </Link>
             ))}
+            <a
+              href="https://api.moliply.shop"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/20 bg-cyan-400/[0.06] px-3 py-1.5 text-[12.5px] font-medium text-cyan-200 transition hover:border-cyan-400/40 hover:bg-cyan-400/[0.12]"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              API 中转站
+              <ArrowUpRight size={12} />
+            </a>
+            <Link
+              href="/status"
+              className={`rounded-lg px-3 py-2 text-[13px] transition ${
+                navActive(pathname, "/status")
+                  ? "bg-white/[0.055] text-white"
+                  : "text-slate-400 hover:bg-white/[0.03] hover:text-slate-100"
+              }`}
+            >
+              状态
+            </Link>
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2.5">

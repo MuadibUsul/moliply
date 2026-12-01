@@ -963,3 +963,89 @@ def upsert_gemini_products(db: Session, *, seed_inventory: bool | None = None) -
     if created:
         db.commit()
     return created
+
+
+def upsert_relay_products(db: Session) -> int:
+    """Idempotently ensure ready-to-sell api.moliply.shop Relay API Key credit packs exist."""
+    specs = [
+        (
+            "api-relay-starter",
+            "MOLIPLY API 中转体验包（$5 额度）",
+            "直连 api.moliply.shop · 支持 Claude Code / Cursor / Gemini · 付款秒发 sk-moliply Key",
+            "36.00",
+            "45.00",
+            "体验首选",
+            14,
+            ["Claude Code 原生", "Prompt Cache 0.1x", "零内容隐私日志"],
+        ),
+        (
+            "api-relay-dev",
+            "MOLIPLY API 中转开发者包（$20 额度）",
+            "高性价比主力开发额度 · 支持拆分多把子 Key · 故障自动熔断无缝切换",
+            "144.00",
+            "168.00",
+            "开发者热销",
+            15,
+            ["支持拆分多把子 Key", "Claude / GPT / Gemini", "不限期不过期"],
+        ),
+        (
+            "api-relay-team",
+            "MOLIPLY API 中转团队包（$50 额度）",
+            "重度 Claude Code / 团队共享 · 高 RPM 并发配额 · 实时零内容用量账单",
+            "360.00",
+            "420.00",
+            "团队高并发",
+            16,
+            ["高并发配额", "支持子 Key 限额分配", "全协议原生透传"],
+        ),
+    ]
+    created = 0
+    for slug, name, subtitle, price, orig, badge, sort_order, tags in specs:
+        if db.query(Product).filter(Product.slug == slug).first() is not None:
+            continue
+        prod = _product(
+            slug=slug,
+            name=name,
+            subtitle=subtitle,
+            category=ProductCategory.API,
+            brand="MOLIPLY API",
+            logo_key="api",
+            delivery_type=DeliveryType.ACCOUNT_CREDENTIALS,
+            price=price,
+            original_price=orig,
+            sold_count=0,
+            base_sales_count=128,
+            badge=badge,
+            tags=tags,
+            warranty="余额长期有效 · 异常故障自动切换",
+            delivery_note="付款成功后自动签发专属 sk-moliply-... API Key，附带 Claude Code / Cursor 一行接入命令，可在 api.moliply.shop 随时查余额、拆分子 Key 与在 Playground 实测。",
+            description=(
+                "直连 api.moliply.shop 原生透明 AI 中转平台。完整保留 Anthropic /v1/messages（Prompt Caching 0.1x 折扣计费）、"
+                "OpenAI /v1/chat/completions 与 Gemini 原生协议，绝不存储任何对话正文，支持多渠道自动熔断降级。"
+            ),
+            usage_steps=[
+                "下单付款后在订单页一键复制你的专属 sk-moliply-... API Key",
+                "打开 api.moliply.shop 或在终端运行交付卡片中的 Claude Code / Cursor 配置命令",
+                "随时在 api.moliply.shop 查看实时剩余额度、拆分独立项目子 Key 或在 Playground 测速",
+            ],
+            faq=[
+                {"q": "支持 Claude Code 和 Cursor 吗？", "a": "100% 原生支持！Claude Code 直接配置 ANTHROPIC_BASE_URL=https://api.moliply.shop，Cursor 配置 https://api.moliply.shop/v1。"},
+                {"q": "会记录我的代码或对话内容吗？", "a": "绝不记录。平台采用严格零内容遥测，仅统计 Token 数、缓存命中、首字延迟与费用。"},
+            ],
+            variants=[
+                {
+                    "label": name,
+                    "months": 12,
+                    "price": price,
+                    "original_price": orig,
+                    "sku_type": SkuType.API_CREDIT_100,
+                }
+            ],
+            sort_order=sort_order,
+        )
+        prod.fulfillment_strategy = FulfillmentStrategy.RELAY_API_KEY
+        db.add(prod)
+        created += 1
+    if created:
+        db.commit()
+    return created
