@@ -75,7 +75,7 @@ def public_system_status(request: Request, db: Session = Depends(get_db)) -> dic
 
     redis_ok = True
     try:
-        r = locks._redis()
+        r = locks._get_client()
         if r is not None:
             r.ping()
     except Exception:  # noqa: BLE001
