@@ -127,7 +127,7 @@ export default function HomePage() {
       <section className="hero-wrap">
         <CausticsCanvas />
 
-        <div className="relative z-[2] mx-auto max-w-[940px] text-center animate-fade-up">
+        <div className="relative z-[2] mx-auto max-w-[1060px] text-center animate-fade-up">
           <span
             className="label-mono mb-5 inline-flex items-center gap-2 rounded-full border border-current px-3.5 py-1.5"
             style={{ color: "inherit", background: "rgba(255,255,255,0.28)" }}
