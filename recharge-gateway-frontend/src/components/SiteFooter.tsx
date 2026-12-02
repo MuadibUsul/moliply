@@ -9,7 +9,12 @@ export function SiteFooter() {
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
           <div>
             <BrandLogo tone="light" />
-            <p className="mt-4 max-w-[260px] text-[14px] leading-relaxed text-[#8AB6D0]">
+            <div className="mt-2.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#7DD3FC]/25 bg-[#7DD3FC]/[0.08] px-2.5 py-0.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#BAE6FD]">
+                A {BRAND.companyUpper} PRODUCT
+              </span>
+            </div>
+            <p className="mt-3.5 max-w-[260px] text-[14px] leading-relaxed text-[#8AB6D0]">
               {BRAND.slogan}
               <br />
               {BRAND.subtitle} · 24 小时自动交付。
@@ -66,13 +71,13 @@ export function SiteFooter() {
         <div className="ft-watermark">MOLIPLY</div>
 
         <p className="mb-4 text-[11px] leading-relaxed text-[#6D9BB8]">
-          {BRAND.nameEn} 仅提供正版软件订阅代付与数字商品自动交付服务，请确保在合法合规的网络环境下使用。
+          {BRAND.nameEn} 由 {BRAND.companyName} 运营，提供正版软件订阅代付与数字商品自动交付服务，请确保在合法合规的网络环境下使用。
           商品页展示的会员价格与权益以对应服务商的官方政策为准；售后保障范围以商品说明及订单记录为准。
         </p>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#133852] pt-4 font-mono text-[11.5px] uppercase tracking-[0.06em] text-[#6D9BB8]">
-          <span>© 2026 MOLIPLY · MOLIPLY.SHOP × MOLIPLY.COM</span>
-          <span>24H AUTO-DELIVERY · WECHAT · ALIPAY · USDT</span>
+          <span>© 2026 {BRAND.companyUpper} · MOLIPLY.SHOP × MOLIPLY.COM</span>
+          <span>24H AUTO-DELIVERY · WECHAT · ALIPAY · STRIPE · USDT</span>
         </div>
       </div>
     </footer>

@@ -1,6 +1,8 @@
 export const BRAND = {
   nameEn: "MOLIPLY",
   nameCn: "Digital Supply",
+  companyName: "Mosiken LLC",
+  companyUpper: "MOSIKEN LLC",
   subtitle: "AI 会员 · 软件订阅 · 数字商品",
   slogan: "让优质数字服务，触手可及。",
   codePrefix: "MOLI",

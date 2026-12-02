@@ -20,7 +20,9 @@ export const metadata: Metadata = {
     "自助充能",
   ],
   applicationName: BRAND.nameEn,
-  authors: [{ name: BRAND.nameEn }],
+  authors: [{ name: BRAND.companyName }],
+  creator: BRAND.companyName,
+  publisher: BRAND.companyName,
   openGraph: {
     title: `${BRAND.nameEn} — ${BRAND.subtitle}`,
     description: BRAND.description,
@@ -68,6 +70,19 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "Organization",
+              name: BRAND.nameEn,
+              legalName: BRAND.companyName,
+              url: BRAND.storeUrl,
+              sameAs: [BRAND.gatewayUrl],
+            }),
+          }}
         />
       </head>
       <body>{children}</body>

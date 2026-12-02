@@ -126,7 +126,7 @@ export default function OpenGraphImage() {
             ))}
           </div>
           <div style={{ fontSize: "20px", fontWeight: 700, color: "#062338" }}>
-            https://moliply.shop
+            moliply.shop · Mosiken LLC
           </div>
         </div>
       </div>
