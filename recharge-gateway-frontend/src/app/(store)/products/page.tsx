@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import { ProductsCatalogClient } from "@/components/ProductsCatalogClient";
 import { BRAND } from "@/config/brand";
 import { ssrFetchInitialCatalog } from "@/lib/ssr";
@@ -16,24 +15,5 @@ export const metadata: Metadata = {
 
 export default async function ProductsPage() {
   const initialData = await ssrFetchInitialCatalog(30);
-
-  return (
-    <Suspense
-      fallback={
-        <div className="container-page pb-16 pt-28">
-          <div className="skeleton h-10 w-72" />
-          <div className="mt-8 grid gap-4 md:grid-cols-3">
-            {Array.from({ length: 6 }).map((_, index) => (
-              <div key={index} className="surface min-h-[210px] p-5">
-                <div className="skeleton h-14 w-14" />
-                <div className="skeleton mt-5 h-4 w-28" />
-              </div>
-            ))}
-          </div>
-        </div>
-      }
-    >
-      <ProductsCatalogClient initialData={initialData} />
-    </Suspense>
-  );
+  return <ProductsCatalogClient initialData={initialData} />;
 }

@@ -40,6 +40,7 @@
 
 /* ======================== 1:1 MOLIPLY.COM SUNLIT SHALLOW-WATER ICE-BLUE × SOLAIS DESIGN SYSTEM ======================== */
 :root {
+  color-scheme: light;
   --page: #E6F4F9;
   --ws: #E6F4F9;
   --panel: #F5FCFF;
@@ -71,6 +72,7 @@
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --page: #03111C;
   --ws: #03111C;
   --panel: #081E2F;
@@ -85,6 +87,7 @@
   --accent-ink: #041624;
   --accent-soft: #11324B;
   --olive-ink: #7DD3FC;
+  --status-good: #38BDF8;
   --danger: #FB7185;
 }
 
@@ -475,6 +478,7 @@ body {
   textarea,
   select {
     font: inherit;
+    color: inherit;
   }
 }
 

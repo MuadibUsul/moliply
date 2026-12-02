@@ -16,7 +16,7 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ProductCard } from "@/components/ProductCard";
 import { api, queryString } from "@/lib/api";
 import type { ProductsResponse } from "@/lib/types";
@@ -47,29 +47,40 @@ const SORT_ITEMS = [
   { value: "newest", label: "最新上架" },
 ] as const;
 
-export function ProductsCatalogClient({ initialData }: { initialData: ProductsResponse | null }) {
+function CatalogUrlParamsSync({
+  onSync,
+}: {
+  onSync: (category: string, q: string) => void;
+}) {
   const searchParams = useSearchParams();
-  const initialCategory = searchParams.get("category") || "";
-  const initialQuery = searchParams.get("q") || "";
-  const hasUrlFilters = Boolean(initialCategory || initialQuery);
+  const urlCategory = searchParams.get("category") || "";
+  const urlQuery = searchParams.get("q") || "";
 
-  const [category, setCategory] = useState(initialCategory);
+  useEffect(() => {
+    onSync(urlCategory, urlQuery);
+  }, [urlCategory, urlQuery, onSync]);
+
+  return null;
+}
+
+export function ProductsCatalogClient({ initialData }: { initialData: ProductsResponse | null }) {
+  const [category, setCategory] = useState("");
   const [delivery, setDelivery] = useState("");
   const [tab, setTab] = useState("all");
-  const [query, setQuery] = useState(initialQuery);
-  const [submittedQuery, setSubmittedQuery] = useState(initialQuery);
+  const [query, setQuery] = useState("");
+  const [submittedQuery, setSubmittedQuery] = useState("");
   const [sort, setSort] = useState("default");
   const [sortOpen, setSortOpen] = useState(false);
-  const [data, setData] = useState<ProductsResponse | null>(hasUrlFilters ? null : initialData);
-  const [loading, setLoading] = useState<boolean>(hasUrlFilters || !initialData);
+  const [data, setData] = useState<ProductsResponse | null>(initialData);
+  const [loading, setLoading] = useState<boolean>(!initialData);
   const [error, setError] = useState<string | null>(null);
   const skippedHydratedLoad = useRef(false);
 
-  useEffect(() => {
-    setCategory(initialCategory);
-    setQuery(initialQuery);
-    setSubmittedQuery(initialQuery);
-  }, [initialCategory, initialQuery]);
+  const handleUrlSync = useCallback((urlCategory: string, urlQuery: string) => {
+    setCategory((prev) => (prev === urlCategory ? prev : urlCategory));
+    setQuery((prev) => (prev === urlQuery ? prev : urlQuery));
+    setSubmittedQuery((prev) => (prev === urlQuery ? prev : urlQuery));
+  }, []);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -132,6 +143,9 @@ export function ProductsCatalogClient({ initialData }: { initialData: ProductsRe
 
   return (
     <div className="relative overflow-hidden">
+      <Suspense fallback={null}>
+        <CatalogUrlParamsSync onSync={handleUrlSync} />
+      </Suspense>
       <div className="container-page relative pb-16 pt-28">
         <div className="max-w-2xl">
           <p className="eyebrow">MOLIPLY STORE</p>
