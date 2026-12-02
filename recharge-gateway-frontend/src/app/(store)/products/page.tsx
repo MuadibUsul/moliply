@@ -39,6 +39,14 @@ const CATEGORY_ICONS: Record<string, typeof Sparkles> = {
   API: Braces,
 };
 
+const SORT_ITEMS = [
+  { value: "default", label: "默认排序" },
+  { value: "popular", label: "销量优先" },
+  { value: "price-asc", label: "价格从低到高" },
+  { value: "price-desc", label: "价格从高到低" },
+  { value: "newest", label: "最新上架" },
+] as const;
+
 function ProductsContent() {
   const searchParams = useSearchParams();
   const initialCategory = searchParams.get("category") || "";
@@ -49,6 +57,7 @@ function ProductsContent() {
   const [query, setQuery] = useState(initialQuery);
   const [submittedQuery, setSubmittedQuery] = useState(initialQuery);
   const [sort, setSort] = useState("default");
+  const [sortOpen, setSortOpen] = useState(false);
   const [data, setData] = useState<ProductsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -237,20 +246,37 @@ function ProductsContent() {
                   />
                 </form>
                 <div className="relative">
-                  <select
-                    value={sort}
-                    onChange={(event) => setSort(event.target.value)}
-                    style={{ WebkitAppearance: "none", MozAppearance: "none", appearance: "none", backgroundImage: "none" }}
-                    className="h-10 w-full rounded-full border border-[var(--line)] bg-[var(--panel)] py-0 pl-4 pr-9 text-xs leading-none text-[var(--ink)] outline-none transition focus:border-[var(--status-good)] sm:w-[142px]"
+                  <button
+                    type="button"
+                    onClick={() => setSortOpen((v) => !v)}
+                    aria-expanded={sortOpen}
                     aria-label="排序方式"
+                    className="flex h-10 w-full items-center justify-between gap-2 rounded-full border border-[var(--line)] bg-[var(--panel)] px-4 text-xs font-medium text-[var(--ink)] outline-none transition hover:border-[var(--ink)] sm:w-[144px]"
                   >
-                    <option value="default">默认排序</option>
-                    <option value="popular">销量优先</option>
-                    <option value="price-asc">价格从低到高</option>
-                    <option value="price-desc">价格从高到低</option>
-                    <option value="newest">最新上架</option>
-                  </select>
-                  <ChevronDown size={13} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-3)]" />
+                    <span>{SORT_ITEMS.find((s) => s.value === sort)?.label || "默认排序"}</span>
+                    <ChevronDown size={13} className={`text-[var(--ink-3)] transition ${sortOpen ? "rotate-180" : ""}`} />
+                  </button>
+                  {sortOpen && (
+                    <div className="surface absolute right-0 top-12 z-30 w-[160px] rounded-2xl p-1.5 shadow-xl">
+                      {SORT_ITEMS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            setSort(opt.value);
+                            setSortOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition ${
+                            sort === opt.value
+                              ? "bg-[var(--accent-soft)] font-semibold text-[var(--status-good)]"
+                              : "text-[var(--ink-2)] hover:bg-[var(--panel-2)] hover:text-[var(--ink)]"
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
