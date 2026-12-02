@@ -122,7 +122,7 @@ def send_delivery_email(email: str, order_payload: dict, *, raise_on_error: bool
             settings.public_redeem_url,
             "",
             "如遇问题请通过帮助中心联系在线客服。",
-            "MOLIPLY 模力补给 · AI 会员 · 软件订阅 · 数字商品",
+            "MOLIPLY · AI 会员 · 软件订阅 · 数字商品",
         ]
     )
     subject = f"【{settings.brand_name_cn}】订单 {order_no} 已自动交付"

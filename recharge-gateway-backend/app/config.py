@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     # Brand tokens (spec section 1)
     # ------------------------------------------------------------------
     brand_name_en: str = "MOLIPLY"
-    brand_name_cn: str = "模力补给"
+    brand_name_cn: str = "MOLIPLY"
     brand_subtitle: str = "AI 会员 · 软件订阅 · 数字商品"
     brand_hero_slogan: str = "让优质数字服务，触手可及。"
     brand_code_prefix: str = "MOLI"
@@ -282,7 +282,7 @@ class Settings(BaseSettings):
     smtp_port: int = 465
     smtp_user: str = ""
     smtp_password: str = ""
-    smtp_from: str = "MOLIPLY 模力补给 <no-reply@moliply.com>"
+    smtp_from: str = "MOLIPLY <no-reply@moliply.com>"
     smtp_use_ssl: bool = True
     # Internal alert mailbox for pool/stock alarms; empty reuses ``smtp_from``.
     ops_alert_email: str = ""

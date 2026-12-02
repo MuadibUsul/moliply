@@ -129,7 +129,7 @@ def my_relay_keys(user: User = Depends(require_user), db: Session = Depends(get_
             for r in rows
         ]
     return {
-        "api_base": "https://api.moliply.shop",
+        "api_base": "https://api.moliply.com",
         "keys": [
             {
                 "id": k.id,

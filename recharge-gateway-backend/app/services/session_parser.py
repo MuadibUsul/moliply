@@ -421,7 +421,7 @@ def check_account(session: SessionInfo) -> AccountCheck:
         )
 
     if not settings.openai_account_check_enabled:
-        return AccountCheck(True, session.plan, "账号状态正常，可立即通过模力补给升级 Plus")
+        return AccountCheck(True, session.plan, "账号状态正常，可立即通过 MOLIPLY 升级 Plus")
 
     headers = {
         "Authorization": f"Bearer {session.access_token}",
@@ -457,14 +457,14 @@ def check_account(session: SessionInfo) -> AccountCheck:
                 ALREADY_SUBSCRIBED_MESSAGE,
                 error_code="ALREADY_SUBSCRIBED",
             )
-        return AccountCheck(True, plan, "账号状态正常，可立即通过模力补给升级 Plus")
+        return AccountCheck(True, plan, "账号状态正常，可立即通过 MOLIPLY 升级 Plus")
     except Exception as exc:  # noqa: BLE001 - network failures must not log session data
         logger.warning("OpenAI account pre-check failed: %s", exc.__class__.__name__)
         if settings.openai_account_check_fail_open:
             return AccountCheck(
                 True,
                 session.plan,
-                "账号状态正常，可立即通过模力补给升级 Plus",
+                "账号状态正常，可立即通过 MOLIPLY 升级 Plus",
                 warning="账户状态预检暂时不可用，将在支付前再次核验",
             )
         return AccountCheck(

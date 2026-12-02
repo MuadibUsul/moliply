@@ -199,7 +199,7 @@ def revoke_keys_by_order(db: Session, order_no: str) -> int:
     return len(rows)
 
 
-def format_delivery_payload(plaintext_key: str, *, credit_usd: Decimal, api_base: str = "https://api.moliply.shop") -> str:
+def format_delivery_payload(plaintext_key: str, *, credit_usd: Decimal, api_base: str = "https://api.moliply.com") -> str:
     """Structured delivery text rendered cleanly on the storefront order page."""
     base = api_base.rstrip("/")
     return (
