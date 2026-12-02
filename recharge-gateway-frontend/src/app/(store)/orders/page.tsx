@@ -22,6 +22,7 @@ import { CceBundleDownload } from "@/components/CceBundleDownload";
 import { CopyButton } from "@/components/CopyButton";
 import { OAuthButtons } from "@/components/OAuthButtons";
 import { RelayKeyDeliveryCard } from "@/components/RelayKeyDeliveryCard";
+import { SsoGatewayButton } from "@/components/SsoGatewayButton";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
   ApiError,
@@ -460,6 +461,10 @@ function OrdersContent() {
                   </span>
                 </div>
                 <div className="mt-5 grid gap-2">
+                  <SsoGatewayButton
+                    label="一键免密进入 API 控制台"
+                    className="btn-soft w-full justify-center py-2.5 text-xs"
+                  />
                   <button type="button" onClick={() => void loadOrders()} className="btn-secondary w-full py-2.5">
                     刷新订单
                     <RefreshCw size={13} className={loading ? "animate-spin" : ""} />

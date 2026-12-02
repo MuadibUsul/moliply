@@ -26,7 +26,7 @@ from app.services import accounts
 from app.services import orders as order_service
 from app.services import telemetry
 from app.services.chains import crypto_watcher
-from app.services.catalog import list_categories, money, serialize_product
+from app.services.catalog import batch_serialize_products, list_categories, money, serialize_product
 from app.services.crypto import decrypt_text
 from app.services.fulfillment import cce_delivery
 from app.services.payments import masked_order_title
@@ -63,6 +63,10 @@ def _cache_set(key: str, val: dict, ttl: float = _STORE_TTL_SEC) -> dict:
         _STORE_CACHE.clear()
     _STORE_CACHE[key] = (time.monotonic() + ttl, val)
     return val
+
+
+def invalidate_store_cache() -> None:
+    _STORE_CACHE.clear()
 
 
 @router.get("/categories")
@@ -188,7 +192,7 @@ def products(
     order_by = SORT_OPTIONS.get(sort, SORT_OPTIONS["default"])
     rows = query.order_by(*order_by).offset((page - 1) * page_size).limit(page_size).all()
     payload = {
-        "items": [serialize_product(db, product) for product in rows],
+        "items": batch_serialize_products(db, rows),
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -200,6 +204,10 @@ def products(
 
 @router.get("/products/{slug}")
 def product_detail(slug: str, db: Session = Depends(get_db)) -> dict:
+    cache_key = f"product:{slug.strip().lower()}"
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
     query = db.query(Product).filter(Product.active.is_(True))
     if slug.isdigit():
         product = query.filter(Product.id == int(slug)).first()
@@ -207,7 +215,7 @@ def product_detail(slug: str, db: Session = Depends(get_db)) -> dict:
         product = query.filter(Product.slug == slug).first()
     if not product:
         raise HTTPException(status_code=404, detail="商品不存在或已下架")
-    return {"product": serialize_product(db, product)}
+    return _cache_set(cache_key, {"product": serialize_product(db, product)})
 
 
 @router.post("/coupons/validate")
@@ -262,6 +270,7 @@ def create_order(payload: OrderCreateRequest, request: Request, db: Session = De
         client_ip=client_ip(request),
         user_agent=request.headers.get("user-agent", "")[:200],
         ref_code=payload.ref_code,
+        relay_delivery_mode=payload.relay_delivery_mode,
     )
     user_token, _ = create_user_token(user)
     return {

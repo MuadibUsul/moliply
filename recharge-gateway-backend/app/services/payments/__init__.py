@@ -12,6 +12,7 @@ from app.services.payments.desensitize import (
 from app.services.payments.guards import mock_payments_allowed
 from app.services.payments.mock import MockPaymentProvider
 from app.services.payments.nowpayments import NowPaymentsProvider
+from app.services.payments.stripe_checkout import StripeCheckoutProvider
 from app.services.payments.trc20 import DirectTrc20Provider
 from app.services.payments.wechat_native import WechatNativeProvider
 
@@ -78,6 +79,8 @@ def get_callback_provider(name: str) -> PaymentProvider:
         return WechatNativeProvider()
     if provider == "nowpayments":
         return NowPaymentsProvider()
+    if provider == "stripe":
+        return StripeCheckoutProvider()
     return MockPaymentProvider(provider or "mock")
 
 
@@ -85,6 +88,14 @@ def get_provider(name: str) -> PaymentProvider:
     provider = (name or "").lower()
     payment_mode = runtime.get("payment_mode", "mock").lower()
     gateway = runtime.get("payment_gateway", "wechat").lower()
+    if provider == "stripe":
+        if not runtime.get_bool("stripe_enabled", settings.stripe_enabled):
+            raise PaymentProviderError("STRIPE_DISABLED", "国际银行卡支付暂未启用")
+        if runtime.get("stripe_secret_key", settings.stripe_secret_key).strip():
+            return StripeCheckoutProvider()
+        if payment_mode != "live":
+            return MockPaymentProvider("stripe")
+        return StripeCheckoutProvider()
     if provider in {"crypto", "nowpayments", "usdt_trc20"}:
         if not runtime.get_bool("crypto_enabled"):
             raise PaymentProviderError("CRYPTO_DISABLED", "加密货币支付暂未启用")

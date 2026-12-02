@@ -43,7 +43,8 @@ class OrderCreateRequest(StrictModel):
     items: list[OrderItemIn] = Field(min_length=1, max_length=10)
     coupon_code: str | None = Field(default=None, max_length=32)
     ref_code: str | None = Field(default=None, max_length=32)
-    payment_method: Literal["wechat", "alipay", "crypto"] = "wechat"
+    payment_method: Literal["wechat", "alipay", "stripe", "crypto"] = "wechat"
+    relay_delivery_mode: Literal["auto_topup", "new_key"] = "auto_topup"
 
     @field_validator("password")
     @classmethod
@@ -81,7 +82,7 @@ class AdminResetPasswordRequest(StrictModel):
 
 
 class PaymentCreateRequest(StrictModel):
-    provider: Literal["wechat", "alipay", "crypto"] = "wechat"
+    provider: Literal["wechat", "alipay", "stripe", "crypto"] = "wechat"
     coin: str = Field(default="", max_length=20)
 
 

@@ -195,6 +195,121 @@ def serialize_product(db: Session | None, product: Product, include_stock: bool 
     }
 
 
+def batch_serialize_products(db: Session, products: list[Product]) -> list[dict]:
+    """Serialize a list of products using grouped stock queries instead of N+1 COUNT(*) calls."""
+    if not products:
+        return []
+
+    code_skus: set[SkuType] = set()
+    inv_product_ids: set[int] = set()
+    jit_product_ids: set[int] = set()
+    has_cce = False
+
+    from app.services.fulfillment import jit_delivery
+
+    jit_on = jit_delivery.jit_enabled()
+
+    for p in products:
+        if p.fulfillment_strategy == FulfillmentStrategy.RELAY_API_KEY:
+            continue
+        if p.fulfillment_strategy == FulfillmentStrategy.CCE_ACCOUNT_KEY:
+            has_cce = True
+        if p.fulfillment_strategy == FulfillmentStrategy.JIT_ACCOUNT_RECHARGE and jit_on:
+            jit_product_ids.add(p.id)
+            continue
+        if p.delivery_type.value == "ACTIVATION_CODE":
+            for v in p.variants:
+                if v.sku_type:
+                    code_skus.add(v.sku_type)
+        else:
+            inv_product_ids.add(p.id)
+
+    sku_counts: dict[SkuType, int] = {}
+    if code_skus:
+        sku_counts = {
+            sku: int(cnt)
+            for sku, cnt in (
+                db.query(ActivationCode.sku_type, func.count(ActivationCode.id))
+                .filter(
+                    ActivationCode.sku_type.in_(code_skus),
+                    ActivationCode.status == CodeStatus.UNUSED,
+                    ActivationCode.bound_account_email.is_(None),
+                    ActivationCode.order_item_id.is_(None),
+                )
+                .group_by(ActivationCode.sku_type)
+                .all()
+            )
+        }
+
+    inv_counts: dict[int, int] = {}
+    if inv_product_ids:
+        inv_counts = {
+            pid: int(cnt)
+            for pid, cnt in (
+                db.query(AccountInventory.product_id, func.count(AccountInventory.id))
+                .filter(
+                    AccountInventory.product_id.in_(inv_product_ids),
+                    AccountInventory.status == InventoryStatus.AVAILABLE,
+                )
+                .group_by(AccountInventory.product_id)
+                .all()
+            )
+        }
+
+    jit_counts: dict[int, int] = {}
+    if jit_product_ids:
+        from app.models import FreeAccountPool, FreeAccountStatus
+
+        jit_counts = {
+            pid: int(cnt)
+            for pid, cnt in (
+                db.query(FreeAccountPool.product_id, func.count(FreeAccountPool.id))
+                .filter(
+                    FreeAccountPool.product_id.in_(jit_product_ids),
+                    FreeAccountPool.status == FreeAccountStatus.AVAILABLE,
+                )
+                .group_by(FreeAccountPool.product_id)
+                .all()
+            )
+        }
+
+    cce_ready = 0
+    if has_cce:
+        from app.services.fulfillment import cce_delivery
+
+        cce_ready = cce_delivery.available_cce_profiles()
+
+    sec_ready = secondary_market_ready()
+    out: list[dict] = []
+    for p in products:
+        if p.fulfillment_strategy == FulfillmentStrategy.RELAY_API_KEY:
+            stock = 999
+        elif p.fulfillment_strategy == FulfillmentStrategy.JIT_ACCOUNT_RECHARGE and jit_on:
+            stock = jit_counts.get(p.id, 0)
+        else:
+            if p.delivery_type.value == "ACTIVATION_CODE":
+                skus = {v.sku_type for v in p.variants if v.sku_type}
+                base_stock = sum(sku_counts.get(s, 0) for s in skus)
+            else:
+                base_stock = inv_counts.get(p.id, 0)
+            stock = (cce_ready + base_stock) if p.fulfillment_strategy == FulfillmentStrategy.CCE_ACCOUNT_KEY else base_stock
+
+        if stock > 0:
+            availability = ProductAvailability.IN_STOCK.value
+        elif sec_ready:
+            availability = ProductAvailability.BACKORDER.value
+        else:
+            availability = ProductAvailability.RESTOCKING.value
+
+        item = serialize_product(None, p, include_stock=False)
+        item["stock"] = stock
+        item["availability"] = availability
+        item["availability_label"] = AVAILABILITY_LABELS.get(availability, "")
+        item["purchasable"] = availability != ProductAvailability.RESTOCKING.value
+        out.append(item)
+    return out
+
+
 def list_categories(db: Session) -> list[dict]:
     counts = dict(
         db.query(Product.category, func.count(Product.id))

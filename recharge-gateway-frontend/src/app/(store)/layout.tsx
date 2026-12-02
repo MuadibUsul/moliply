@@ -1,4 +1,5 @@
 import { CartProvider } from "@/lib/cart";
+import { CartDrawer } from "@/components/CartDrawer";
 import { CartToast } from "@/components/CartToast";
 import { MobileTabBar } from "@/components/MobileTabBar";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -30,6 +31,7 @@ export default function StoreLayout({ children }: { children: React.ReactNode })
         <main className="flex-1 pb-20 min-[861px]:pb-0">{children}</main>
         <SiteFooter />
         <MobileTabBar />
+        <CartDrawer />
         <CartToast />
       </div>
     </CartProvider>

@@ -37,6 +37,9 @@ type CartContextValue = {
   clear: () => void;
   notice: string | null;
   clearNotice: () => void;
+  drawerOpen: boolean;
+  openDrawer: () => void;
+  closeDrawer: () => void;
 };
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -64,6 +67,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
     setItems(readCart());
@@ -126,8 +130,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
       clear,
       notice,
       clearNotice: () => setNotice(null),
+      drawerOpen,
+      openDrawer: () => setDrawerOpen(true),
+      closeDrawer: () => setDrawerOpen(false),
     };
-  }, [items, hydrated, addItem, removeItem, setQuantity, clear, notice]);
+  }, [items, hydrated, addItem, removeItem, setQuantity, clear, notice, drawerOpen]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

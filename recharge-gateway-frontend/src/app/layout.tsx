@@ -42,6 +42,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="zh-CN" data-theme="light" suppressHydrationWarning>
       <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var t=localStorage.getItem('moli_theme');if(t==='dark')document.documentElement.setAttribute('data-theme','dark')}catch(e){}",
+          }}
+        />
         <link
           rel="preload"
           href="/fonts/noto-serif-sc-600-subset.woff2"
@@ -62,12 +68,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"
-        />
-        <link
-          rel="preload"
-          href="/characters/hero-banner.webp"
-          as="image"
-          type="image/webp"
         />
       </head>
       <body>{children}</body>

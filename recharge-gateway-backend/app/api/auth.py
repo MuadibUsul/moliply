@@ -94,9 +94,64 @@ def oauth_callback(
         )
 
 
+@router.post("/sso-gateway")
+def sso_gateway(
+    payload: dict | None = None,
+    user: User = Depends(require_user),
+) -> dict:
+    """Mint a signed one-click SSO jump URL into https://moliply.com/workspace for the logged-in .shop user."""
+    import os
+    import httpx
+
+    body = payload or {}
+    next_path = str(body.get("next_path") or "/workspace").strip()
+    if not next_path.startswith("/"):
+        next_path = "/workspace"
+
+    remote_base = (os.environ.get("RELAY_BASE_URL") or "").strip().rstrip("/")
+    remote_secret = (os.environ.get("RELAY_INTERNAL_SECRET") or "").strip()
+    public_relay = (os.environ.get("PUBLIC_RELAY_URL") or "https://moliply.com").strip().rstrip("/")
+
+    if remote_base and remote_secret:
+        try:
+            resp = httpx.post(
+                f"{remote_base}/internal/sso/mint-ticket",
+                headers={"X-Relay-Internal-Secret": remote_secret},
+                json={"email": user.email, "next_path": next_path},
+                timeout=8.0,
+            )
+            if resp.status_code < 300:
+                data = resp.json()
+                url = str(data.get("url") or "")
+                if url:
+                    return {"url": url, "sso": True, "email": user.email}
+        except Exception:  # noqa: BLE001
+            pass
+
+    return {"url": f"{public_relay}{next_path}", "sso": False, "email": user.email}
+
+
 @router.get("/my-relay-keys")
 def my_relay_keys(user: User = Depends(require_user), db: Session = Depends(get_db)) -> dict:
-    """List the logged-in user's api.moliply.shop Relay API Keys and recent zero-content usage."""
+    """List the logged-in user's moliply.com Relay API Keys and recent zero-content usage."""
+    import os
+    import httpx
+
+    remote_base = (os.environ.get("RELAY_BASE_URL") or "").strip().rstrip("/")
+    remote_secret = (os.environ.get("RELAY_INTERNAL_SECRET") or "").strip()
+    if remote_base and remote_secret:
+        try:
+            resp = httpx.get(
+                f"{remote_base}/internal/keys/by-email",
+                params={"email": user.email},
+                headers={"X-Relay-Internal-Secret": remote_secret},
+                timeout=6.0,
+            )
+            if resp.status_code < 300:
+                return resp.json()
+        except Exception:  # noqa: BLE001
+            pass
+
     keys = (
         db.query(RelayApiKey)
         .filter(RelayApiKey.owner_email == user.email)

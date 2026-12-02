@@ -123,6 +123,10 @@ class Settings(BaseSettings):
     wechat_platform_public_key: str = ""
     wechat_api_base: str = "https://api.mch.weixin.qq.com"
     wechat_notify_url: str = ""
+    stripe_enabled: bool = True
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_cny_per_usd: float = 7.25
 
     # ------------------------------------------------------------------
     # Crypto checkout (NOWPayments: USDT / USDC / BTC / ETH)

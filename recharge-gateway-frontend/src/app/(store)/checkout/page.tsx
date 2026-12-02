@@ -6,13 +6,16 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  CreditCard,
   Eye,
   EyeOff,
   KeyRound,
   Minus,
   Plus,
+  RefreshCw,
   ShieldCheck,
   ShoppingBag,
+  Sparkles,
   Tag,
   Trash2,
 } from "lucide-react";
@@ -24,7 +27,8 @@ import { formatMoney } from "@/lib/format";
 import type { BrandInfo, OrderCreateResult, Product } from "@/lib/types";
 
 type CouponResult = { valid: boolean; code: string; discount: number; message: string };
-type PaymentMethod = "wechat" | "alipay" | "crypto";
+type PaymentMethod = "wechat" | "alipay" | "stripe" | "crypto";
+type RelayDeliveryMode = "auto_topup" | "new_key";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -33,6 +37,13 @@ function PaymentMark({ method }: { method: PaymentMethod }) {
     return (
       <span className="pay-mark flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-300 to-orange-500 text-lg font-bold text-slate-950">
         ₿
+      </span>
+    );
+  }
+  if (method === "stripe") {
+    return (
+      <span className="pay-mark flex h-9 w-9 items-center justify-center rounded-xl bg-[#635BFF] text-white">
+        <CreditCard size={17} />
       </span>
     );
   }
@@ -65,8 +76,11 @@ function CheckoutContent() {
   const [coupon, setCoupon] = useState<CouponResult | null>(null);
   const [couponLoading, setCouponLoading] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("wechat");
+  const [stripeEnabled, setStripeEnabled] = useState(true);
+  const [stripeRate, setStripeRate] = useState(7.25);
   const [cryptoEnabled, setCryptoEnabled] = useState(false);
   const [cryptoCoins, setCryptoCoins] = useState<string[]>([]);
+  const [relayDeliveryMode, setRelayDeliveryMode] = useState<RelayDeliveryMode>("auto_topup");
   const [agreed, setAgreed] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,6 +97,8 @@ function CheckoutContent() {
       .then((data) => {
         setCryptoEnabled(data.crypto_enabled);
         setCryptoCoins(data.crypto_coins || []);
+        if (data.stripe_enabled !== undefined) setStripeEnabled(data.stripe_enabled);
+        if (data.stripe_cny_per_usd && data.stripe_cny_per_usd > 0) setStripeRate(data.stripe_cny_per_usd);
       })
       .catch(() => undefined);
   }, []);
@@ -142,16 +158,28 @@ function CheckoutContent() {
   }, [directProductId, directVariantId, directQty]);
 
   const displayItems = useMemo(() => (directItem ? [directItem] : items), [directItem, items]);
+  const hasRelayApiItem = useMemo(
+    () => displayItems.some((item) => item.slug?.startsWith("api-relay") || item.logoKey === "api"),
+    [displayItems],
+  );
   const subtotal = useMemo(
     () => displayItems.reduce((sum, item) => sum + item.price * item.quantity, 0),
     [displayItems],
   );
   const discount = coupon?.discount || 0;
   const total = Math.max(0.01, subtotal - discount);
+  const estUsd = Math.max(0.5, total / stripeRate).toFixed(2);
   const isLoading =
     (!hydrated && !directItem) ||
     directLoading ||
     (Boolean(directProductId) && !directItem && !error);
+
+  const availableMethods = useMemo<PaymentMethod[]>(() => {
+    const list: PaymentMethod[] = ["wechat", "alipay"];
+    if (stripeEnabled) list.push("stripe");
+    if (cryptoEnabled) list.push("crypto");
+    return list;
+  }, [stripeEnabled, cryptoEnabled]);
 
   function updateQuantity(productId: number, variantId: number | null, quantity: number) {
     setCoupon(null);
@@ -220,6 +248,7 @@ function CheckoutContent() {
           coupon_code: coupon?.code || undefined,
           ref_code: refCode || undefined,
           payment_method: paymentMethod,
+          relay_delivery_mode: relayDeliveryMode,
         },
       });
       setUserToken(result.user_token);
@@ -239,7 +268,7 @@ function CheckoutContent() {
 
   if (isLoading) {
     return (
-      <div className="container-page py-16">
+      <div className="container-page pb-16 pt-28">
         <div className="skeleton h-10 w-56" />
         <div className="mt-8 grid gap-6 lg:grid-cols-[1.5fr_0.9fr]">
           <div className="space-y-4">
@@ -270,15 +299,30 @@ function CheckoutContent() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="eyebrow">SECURE CHECKOUT</p>
-          <h1 className="mt-3 font-display text-[36px] font-bold tracking-tight text-white">确认订单</h1>
-          <p className="mt-3 text-sm text-slate-500">核对商品与交付信息，选择支付方式完成购买。</p>
+          <h1 className="mt-3 font-display text-[36px] font-bold tracking-tight text-[var(--ink)]">确认订单</h1>
+          <p className="mt-3 text-sm text-[var(--ink-2)]">核对商品与交付信息，选择支付方式完成购买。</p>
         </div>
-        <ol className="flex items-center gap-3 text-[10px] text-slate-600">
-          <li className="flex items-center gap-2 text-brand-300"><span className="flex h-5 w-5 items-center justify-center rounded-full border border-brand-400/40 bg-brand-500/15">1</span>确认订单</li>
-          <li className="h-px w-8 bg-slate-700" />
-          <li className="flex items-center gap-2"><span className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-700">2</span>完成支付</li>
-          <li className="h-px w-8 bg-slate-700" />
-          <li className="flex items-center gap-2"><span className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-700">3</span>自动交付</li>
+        <ol className="flex items-center gap-3 text-[11px] text-[var(--ink-3)]">
+          <li className="flex items-center gap-2 font-medium text-[var(--status-good)]">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full border border-[var(--status-good)]/40 bg-[var(--accent-soft)] font-mono text-[10px]">
+              1
+            </span>
+            确认订单
+          </li>
+          <li className="h-px w-8 bg-[var(--line)]" />
+          <li className="flex items-center gap-2">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full border border-[var(--line)] font-mono text-[10px]">
+              2
+            </span>
+            完成支付
+          </li>
+          <li className="h-px w-8 bg-[var(--line)]" />
+          <li className="flex items-center gap-2">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full border border-[var(--line)] font-mono text-[10px]">
+              3
+            </span>
+            自动交付
+          </li>
         </ol>
       </div>
 
@@ -286,49 +330,53 @@ function CheckoutContent() {
         <div className="space-y-4">
           <section className="surface p-5 sm:p-6">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-100">商品信息</h2>
-              <span className="text-[11px] text-slate-500">共 {displayItems.reduce((sum, item) => sum + item.quantity, 0)} 件商品</span>
+              <h2 className="text-sm font-semibold text-[var(--ink)]">商品信息</h2>
+              <span className="text-[11px] text-[var(--ink-3)]">
+                共 {displayItems.reduce((sum, item) => sum + item.quantity, 0)} 件商品
+              </span>
             </div>
-            <div className="mt-4 divide-y divide-white/[0.06]">
+            <div className="mt-4 divide-y divide-[var(--line)]">
               {displayItems.map((item) => (
                 <div key={`${item.productId}-${item.variantId}`} className="flex gap-4 py-4 first:pt-0 last:pb-0">
                   <BrandTile logoKey={item.logoKey} size={52} />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <p className="text-sm font-medium text-slate-100">{item.name}</p>
-                        <p className="mt-1 text-[11px] text-slate-500">
+                        <p className="text-sm font-semibold text-[var(--ink)]">{item.name}</p>
+                        <p className="mt-1 text-[11px] text-[var(--ink-2)]">
                           {item.specLabel} · {item.deliveryType === "ACTIVATION_CODE" ? "MOLI 激活码 · 自动发货" : "账密直发 · 自动发货"}
                         </p>
                       </div>
                       <div className="flex items-center gap-3">
-                        <div className="flex h-8 items-center rounded-lg border border-white/10 bg-white/[0.025]">
+                        <div className="flex h-8 items-center rounded-full border border-[var(--line)] bg-[var(--panel-2)] px-1">
                           <button
                             type="button"
                             onClick={() => updateQuantity(item.productId, item.variantId, item.quantity - 1)}
-                            className="flex h-full w-8 items-center justify-center text-slate-500 hover:text-white"
+                            className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--ink-2)] hover:text-[var(--ink)]"
                             aria-label="减少数量"
                           >
                             <Minus size={12} />
                           </button>
-                          <span className="w-5 text-center text-[11px] text-slate-200">{item.quantity}</span>
+                          <span className="w-5 text-center font-mono text-[11px] font-semibold text-[var(--ink)]">
+                            {item.quantity}
+                          </span>
                           <button
                             type="button"
                             onClick={() => updateQuantity(item.productId, item.variantId, item.quantity + 1)}
-                            className="flex h-full w-8 items-center justify-center text-slate-500 hover:text-white"
+                            className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--ink-2)] hover:text-[var(--ink)]"
                             aria-label="增加数量"
                           >
                             <Plus size={12} />
                           </button>
                         </div>
-                        <span className="w-20 text-right text-sm font-medium text-slate-200">
+                        <span className="w-20 text-right font-mono text-sm font-semibold text-[var(--ink)]">
                           {formatMoney(item.price * item.quantity)}
                         </span>
                         {!directItem && (
                           <button
                             type="button"
                             onClick={() => remove(item.productId, item.variantId)}
-                            className="text-slate-600 transition hover:text-rose-300"
+                            className="text-[var(--ink-3)] transition hover:text-rose-500"
                             aria-label="移除商品"
                           >
                             <Trash2 size={14} />
@@ -343,10 +391,10 @@ function CheckoutContent() {
           </section>
 
           <section className="surface p-5 sm:p-6">
-            <h2 className="text-sm font-semibold text-slate-100">交付信息</h2>
+            <h2 className="text-sm font-semibold text-[var(--ink)]">交付信息</h2>
             <div className="mt-5">
-              <label htmlFor="email" className="mb-2 block text-[11px] text-slate-400">
-                接收邮箱 / 登录账号 <span className="text-slate-600">（用于关联订单与交付内容）</span>
+              <label htmlFor="email" className="mb-2 block text-[11.5px] font-medium text-[var(--ink-2)]">
+                接收邮箱 / 登录账号 <span className="text-[var(--ink-3)]">（用于关联订单与交付内容）</span>
               </label>
               <input
                 id="email"
@@ -358,11 +406,66 @@ function CheckoutContent() {
                 autoComplete="email"
               />
             </div>
+
+            {hasRelayApiItem && (
+              <div className="mt-5 rounded-2xl border border-[var(--line)] bg-[var(--panel-2)] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[var(--ink)]">
+                    MOLIPLY.COM API 额度入账方式
+                  </span>
+                  <span className="label-mono text-[10px] text-[var(--status-good)]">.SHOP ⇄ .COM 实时互通</span>
+                </div>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => setRelayDeliveryMode("auto_topup")}
+                    className={`rounded-xl border p-3 text-left transition ${
+                      relayDeliveryMode === "auto_topup"
+                        ? "border-[var(--status-good)] bg-[var(--panel)] shadow-[inset_0_0_0_1px_rgba(2,132,199,0.2)]"
+                        : "border-[var(--line)] bg-[var(--panel)]/60 hover:border-[var(--ink-3)]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink)]">
+                        <RefreshCw size={12} className="text-[var(--status-good)]" />
+                        续充同邮箱已有 Key（推荐）
+                      </span>
+                      {relayDeliveryMode === "auto_topup" && <Check size={13} className="text-[var(--status-good)]" />}
+                    </div>
+                    <p className="mt-1 text-[11px] leading-5 text-[var(--ink-2)]">
+                      已有密钥则自动叠加额度，Claude Code / Cursor 免改环境变量；新客自动签发新 Key。
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setRelayDeliveryMode("new_key")}
+                    className={`rounded-xl border p-3 text-left transition ${
+                      relayDeliveryMode === "new_key"
+                        ? "border-[var(--status-good)] bg-[var(--panel)] shadow-[inset_0_0_0_1px_rgba(2,132,199,0.2)]"
+                        : "border-[var(--line)] bg-[var(--panel)]/60 hover:border-[var(--ink-3)]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink)]">
+                        <Sparkles size={12} className="text-[var(--status-good)]" />
+                        新签发独立 API Key
+                      </span>
+                      {relayDeliveryMode === "new_key" && <Check size={13} className="text-[var(--status-good)]" />}
+                    </div>
+                    <p className="mt-1 text-[11px] leading-5 text-[var(--ink-2)]">
+                      单独生成一枚全新的 <code className="font-mono">sk-moliply-...</code> 密钥，适合多项目或多成员隔离使用。
+                    </p>
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="mt-4">
               <button
                 type="button"
                 onClick={() => setShowPasswordField((v) => !v)}
-                className="inline-flex items-center gap-1.5 text-[11px] text-brand-300 hover:text-brand-200"
+                className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--status-good)] hover:opacity-85"
               >
                 <KeyRound size={12} />
                 {showPasswordField ? "收起订单密码（新客留空即可免密极速下单）" : "老客已有密码 / 自定义订单密码（选填）"}
@@ -370,7 +473,7 @@ function CheckoutContent() {
               {showPasswordField ? (
                 <div className="mt-3">
                   <div className="relative">
-                    <KeyRound size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
+                    <KeyRound size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-3)]" />
                     <input
                       id="order-password"
                       name="order_password"
@@ -384,27 +487,27 @@ function CheckoutContent() {
                     <button
                       type="button"
                       onClick={() => setShowPassword((value) => !value)}
-                      className="absolute right-3 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center text-slate-500 hover:text-slate-300"
+                      className="absolute right-3 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)]"
                       aria-label={showPassword ? "隐藏密码" : "显示密码"}
                     >
                       {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                     </button>
                   </div>
-                  <p className="mt-2 text-[10px] leading-5 text-slate-600">
+                  <p className="mt-2 text-[11px] leading-5 text-[var(--ink-3)]">
                     忘记密码可在「我的订单」页使用邮箱 6 位验证码免密重置。
                   </p>
                 </div>
               ) : (
-                <p className="mt-1.5 text-[10px] leading-5 text-slate-500">
+                <p className="mt-1.5 text-[11px] leading-5 text-[var(--ink-2)]">
                   极速免密下单已开启：首次下单仅填邮箱即可支付并自动保持登录状态，随时在「我的订单」查看交付凭证。
                 </p>
               )}
             </div>
             <div className="mt-5">
-              <label htmlFor="coupon" className="mb-2 block text-[11px] text-slate-400">优惠码</label>
+              <label htmlFor="coupon" className="mb-2 block text-[11.5px] font-medium text-[var(--ink-2)]">优惠码</label>
               <div className="flex gap-2">
                 <div className="relative flex-1">
-                  <Tag size={14} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
+                  <Tag size={14} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-3)]" />
                   <input
                     id="coupon"
                     value={couponInput}
@@ -423,7 +526,7 @@ function CheckoutContent() {
                 </button>
               </div>
               {coupon && (
-                <p className="mt-2 flex items-center gap-1.5 text-[11px] text-emerald-300">
+                <p className="mt-2 flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--status-good)]">
                   <Check size={12} /> {coupon.message}
                 </p>
               )}
@@ -432,31 +535,53 @@ function CheckoutContent() {
 
           <section className="surface p-5 sm:p-6">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-100">支付方式</h2>
-              <span className="text-[10px] text-slate-600">支持微信 / 支付宝{cryptoEnabled ? " / 加密货币" : ""}</span>
+              <h2 className="text-sm font-semibold text-[var(--ink)]">支付方式</h2>
+              <span className="text-[11px] text-[var(--ink-3)]">
+                支持微信 / 支付宝{stripeEnabled ? " / 国际银行卡" : ""}{cryptoEnabled ? " / 加密货币" : ""}
+              </span>
             </div>
-            <div className={`mt-4 grid gap-3 ${cryptoEnabled ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
-              {(["wechat", "alipay", ...(cryptoEnabled ? (["crypto"] as const) : [])] as PaymentMethod[]).map((method) => (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {availableMethods.map((method) => (
                 <button
                   key={method}
                   type="button"
                   onClick={() => setPaymentMethod(method)}
-                  className={`flex items-center gap-3 rounded-xl border p-4 text-left transition ${
+                  className={`flex items-center gap-3 rounded-2xl border p-4 text-left transition ${
                     paymentMethod === method
-                      ? "border-brand-400/50 bg-brand-500/[0.09]"
-                      : "border-white/[0.09] bg-white/[0.02] hover:border-white/20"
+                      ? "border-[var(--status-good)] bg-[var(--accent-soft)] shadow-[inset_0_0_0_1px_rgba(2,132,199,0.18)]"
+                      : "border-[var(--line)] bg-[var(--panel)] hover:border-[var(--ink)]"
                   }`}
                 >
                   <PaymentMark method={method} />
-                  <span className="flex-1">
-                    <span className="block text-xs font-medium text-slate-200">
-                      {method === "wechat" ? "微信支付" : method === "alipay" ? "支付宝支付" : "加密货币支付"}
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs font-semibold text-[var(--ink)]">
+                      {method === "wechat"
+                        ? "微信支付"
+                        : method === "alipay"
+                          ? "支付宝支付"
+                          : method === "stripe"
+                            ? "国际银行卡 / Apple Pay"
+                            : "加密货币支付"}
                     </span>
-                    <span className="mt-1 block text-[10px] text-slate-500">
-                      {method === "wechat" ? "使用微信扫码支付" : method === "alipay" ? "使用支付宝扫码支付" : (cryptoCoins.length ? cryptoCoins.join(" · ") : "USDT · USDC · BTC · ETH")}
+                    <span className="mt-1 block truncate text-[10.5px] text-[var(--ink-2)]">
+                      {method === "wechat"
+                        ? "使用微信扫码支付"
+                        : method === "alipay"
+                          ? "使用支付宝扫码支付"
+                          : method === "stripe"
+                            ? `Visa · MasterCard · Apple Pay (约 $${estUsd} USD)`
+                            : cryptoCoins.length
+                              ? cryptoCoins.join(" · ")
+                              : "USDT · USDC · BTC · ETH"}
                     </span>
                   </span>
-                  <span className={`flex h-4 w-4 items-center justify-center rounded-full border ${paymentMethod === method ? "border-brand-400 bg-brand-500" : "border-slate-600"}`}>
+                  <span
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                      paymentMethod === method
+                        ? "border-[var(--status-good)] bg-[var(--status-good)]"
+                        : "border-[var(--line)]"
+                    }`}
+                  >
                     {paymentMethod === method && <Check size={10} className="text-white" />}
                   </span>
                 </button>
@@ -468,28 +593,35 @@ function CheckoutContent() {
         {/* Summary */}
         <aside className="sticky-summary">
           <div className="surface p-5 sm:p-6">
-            <h2 className="text-sm font-semibold text-slate-100">订单摘要</h2>
+            <h2 className="text-sm font-semibold text-[var(--ink)]">订单摘要</h2>
             <div className="mt-5 space-y-3 text-xs">
-              <div className="flex justify-between text-slate-500">
+              <div className="flex justify-between text-[var(--ink-2)]">
                 <span>商品金额</span>
-                <span className="text-slate-300">{formatMoney(subtotal)}</span>
+                <span className="font-mono text-[var(--ink)]">{formatMoney(subtotal)}</span>
               </div>
-              <div className="flex justify-between text-slate-500">
+              <div className="flex justify-between text-[var(--ink-2)]">
                 <span>优惠金额</span>
-                <span className={discount ? "text-emerald-300" : "text-slate-400"}>-{formatMoney(discount)}</span>
+                <span className={`font-mono ${discount ? "text-[var(--status-good)]" : "text-[var(--ink-3)]"}`}>
+                  -{formatMoney(discount)}
+                </span>
               </div>
-              <div className="flex justify-between text-slate-500">
+              <div className="flex justify-between text-[var(--ink-2)]">
                 <span>交付方式</span>
-                <span className="text-slate-300">自动发货</span>
+                <span className="text-[var(--ink)]">自动发货</span>
               </div>
             </div>
-            <div className="mt-5 flex items-end justify-between border-t border-white/[0.08] pt-5">
-              <span className="text-xs text-slate-400">实付款</span>
-              <span className="price text-[30px]">{formatMoney(total)}</span>
+            <div className="mt-5 flex items-end justify-between border-t border-[var(--line)] pt-5">
+              <span className="text-xs font-medium text-[var(--ink-2)]">实付款</span>
+              <div className="text-right">
+                <span className="price text-[30px]">{formatMoney(total)}</span>
+                {paymentMethod === "stripe" && (
+                  <span className="block font-mono text-[10.5px] text-[var(--ink-3)]">约 ${estUsd} USD</span>
+                )}
+              </div>
             </div>
 
             {error && (
-              <p className="mt-4 rounded-lg border border-rose-400/20 bg-rose-400/10 px-3 py-2.5 text-[11px] leading-5 text-rose-200">
+              <p className="mt-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-[11.5px] leading-5 text-rose-600">
                 {error}
               </p>
             )}
@@ -504,28 +636,28 @@ function CheckoutContent() {
               {!submitting && <ArrowRight size={16} />}
             </button>
 
-            <label className="mt-4 flex items-start gap-2 text-[10px] leading-5 text-slate-600">
+            <label className="mt-4 flex items-start gap-2 text-[11px] leading-5 text-[var(--ink-2)]">
               <input
                 type="checkbox"
                 checked={agreed}
                 onChange={(event) => setAgreed(event.target.checked)}
-                className="mt-1 h-3.5 w-3.5 accent-blue-500"
+                className="mt-1 h-3.5 w-3.5 accent-[#0284C7]"
               />
               <span>
                 我已阅读并同意
-                <Link href="/help#terms" className="text-slate-400 hover:text-brand-300">《服务条款》</Link>
+                <Link href="/help#terms" className="font-medium text-[var(--ink)] hover:text-[var(--status-good)]">《服务条款》</Link>
                 与
-                <Link href="/help#warranty" className="text-slate-400 hover:text-brand-300">《售后政策》</Link>
+                <Link href="/help#warranty" className="font-medium text-[var(--ink)] hover:text-[var(--status-good)]">《售后政策》</Link>
               </span>
             </label>
           </div>
 
-          <div className="mt-3 flex items-start gap-2 rounded-xl border border-brand-400/15 bg-brand-500/[0.055] px-4 py-3 text-[10px] leading-5 text-slate-500">
-            <ShieldCheck size={14} className="mt-0.5 shrink-0 text-brand-300" />
+          <div className="mt-3 flex items-start gap-2 rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-[11px] leading-5 text-[var(--ink-2)]">
+            <ShieldCheck size={14} className="mt-0.5 shrink-0 text-[var(--status-good)]" />
             支付成功后，卡密或数字商品将自动发放至订单详情；使用下单邮箱和密码即可登录「我的订单」查看。
           </div>
 
-          <Link href="/products" className="mt-4 inline-flex items-center gap-1.5 text-[11px] text-slate-500 hover:text-slate-300">
+          <Link href="/products" className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-2)] hover:text-[var(--ink)]">
             <ArrowLeft size={12} />
             继续选购
           </Link>
@@ -539,7 +671,7 @@ export default function CheckoutPage() {
   return (
     <Suspense
       fallback={
-        <div className="container-page py-16">
+        <div className="container-page pb-16 pt-28">
           <div className="skeleton h-10 w-56" />
           <div className="mt-8 grid gap-6 lg:grid-cols-[1.5fr_0.9fr]">
             <div className="surface h-64" />

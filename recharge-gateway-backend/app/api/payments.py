@@ -12,6 +12,7 @@ from app.database import SessionLocal
 from app.services import feishu
 from app.services import orders as order_service
 from app.services.payments.base import PaymentProviderError
+from app.services.payments.stripe_checkout import RAW_BODY_KEY as STRIPE_RAW_BODY_KEY
 from app.services.payments.wechat_native import HEADERS_KEY, RAW_BODY_KEY
 
 logger = logging.getLogger(__name__)
@@ -110,5 +111,31 @@ async def nowpayments_ipn(request: Request):
     except order_service.OrderError as exc:
         _report_callback_failure("NOWPayments", str(payload.get("order_id", "")), exc.code, exc.message)
         return PlainTextResponse("FAIL", status_code=400)
+    finally:
+        db.close()
+
+
+@router.post("/stripe/webhook", response_class=PlainTextResponse)
+async def stripe_webhook(request: Request):
+    raw = await request.body()
+    try:
+        envelope = json.loads(raw)
+    except json.JSONDecodeError:
+        return PlainTextResponse('{"error":"invalid json"}', status_code=400, media_type="application/json")
+    if not isinstance(envelope, dict):
+        return PlainTextResponse('{"error":"invalid payload"}', status_code=400, media_type="application/json")
+    payload: dict[str, Any] = dict(envelope)
+    payload[STRIPE_RAW_BODY_KEY] = raw.decode("utf-8")
+    signature = request.headers.get("stripe-signature", "")
+    db: Session = SessionLocal()
+    try:
+        body = order_service.process_payment_notify(db, "stripe", payload, signature)
+        return PlainTextResponse(body, media_type="application/json")
+    except order_service.OrderError as exc:
+        _report_callback_failure("Stripe", "", exc.code, exc.message)
+        return PlainTextResponse(json.dumps({"error": exc.message}, ensure_ascii=False), status_code=400, media_type="application/json")
+    except PaymentProviderError as exc:
+        _report_callback_failure("Stripe", "", exc.code, exc.message)
+        return PlainTextResponse(json.dumps({"error": exc.message}, ensure_ascii=False), status_code=400, media_type="application/json")
     finally:
         db.close()

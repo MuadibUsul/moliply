@@ -129,6 +129,9 @@ export type BrandInfo = {
   crypto_provider?: string;
   crypto_coins: string[];
   crypto_coin_options?: { key: string; label: string }[];
+  stripe_enabled?: boolean;
+  stripe_live?: boolean;
+  stripe_cny_per_usd?: number;
   payment_mode: string;
   mock_payment_enabled: boolean;
   support_wechat: string;

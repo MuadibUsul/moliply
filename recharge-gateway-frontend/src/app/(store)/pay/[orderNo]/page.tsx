@@ -20,6 +20,7 @@ import { AccountCredentialViewer } from "@/components/AccountCredentialViewer";
 import { BrandTile } from "@/components/BrandTile";
 import { CceBundleDownload } from "@/components/CceBundleDownload";
 import { CopyButton } from "@/components/CopyButton";
+import { RelayKeyDeliveryCard } from "@/components/RelayKeyDeliveryCard";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ApiError, api } from "@/lib/api";
 import { formatCountdown, formatDateTime, formatMoney, formatTime } from "@/lib/format";
@@ -27,7 +28,7 @@ import type { BrandInfo, Order, PaymentIntent } from "@/lib/types";
 
 type OrderResponse = { order: Order };
 
-type PaymentProviderKey = "wechat" | "alipay" | "crypto";
+type PaymentProviderKey = "wechat" | "alipay" | "stripe" | "crypto";
 
 const BASE_PROVIDERS: { key: PaymentProviderKey; label: string }[] = [
   { key: "wechat", label: "微信支付" },
@@ -47,9 +48,12 @@ function PayContent() {
   const orderNo = params?.orderNo || "";
   const requestedProvider = searchParams.get("provider");
   const initialProvider: PaymentProviderKey =
-    requestedProvider === "alipay" || requestedProvider === "crypto" ? requestedProvider : "wechat";
+    requestedProvider === "alipay" || requestedProvider === "stripe" || requestedProvider === "crypto"
+      ? requestedProvider
+      : "wechat";
 
   const [channel, setChannel] = useState<PaymentProviderKey>(initialProvider);
+  const [stripeEnabled, setStripeEnabled] = useState(true);
   const [cryptoEnabled, setCryptoEnabled] = useState(false);
   const [cryptoCoins, setCryptoCoins] = useState<string[]>([]);
   const [cryptoOptions, setCryptoOptions] = useState<{ key: string; label: string }[]>([]);
@@ -73,6 +77,7 @@ function PayContent() {
       .then((data) => {
         setCryptoEnabled(data.crypto_enabled);
         setCryptoCoins(data.crypto_coins || []);
+        if (data.stripe_enabled !== undefined) setStripeEnabled(data.stripe_enabled);
         const options = data.crypto_coin_options || [];
         setCryptoOptions(options);
         if (options.length) setCryptoCoin((current) => current || options[0].key);
@@ -80,7 +85,11 @@ function PayContent() {
       .catch(() => undefined);
   }, []);
 
-  const providers = cryptoEnabled ? [...BASE_PROVIDERS, { key: "crypto" as const, label: "加密货币" }] : BASE_PROVIDERS;
+  const providers: { key: PaymentProviderKey; label: string }[] = [
+    ...BASE_PROVIDERS,
+    ...(stripeEnabled ? [{ key: "stripe" as const, label: "银行卡" }] : []),
+    ...(cryptoEnabled ? [{ key: "crypto" as const, label: "加密货币" }] : []),
+  ];
 
   const loadOrder = useCallback(async () => {
     const data = await api<OrderResponse>(`/api/v1/store/orders/${orderNo}`);
@@ -339,10 +348,14 @@ function PayContent() {
                         ) : (
                           <div key={delivery.id} className="rounded-xl border border-white/[0.08] bg-ink-950/50 p-3">
                             <div className="mb-2 flex items-center justify-between">
-                              <span className="text-[10px] text-slate-500">账号凭证</span>
+                              <span className="text-[10px] text-[var(--ink-3)]">账号凭证</span>
                               {delivery.payload && <CopyButton value={delivery.payload} label="复制全部" />}
                             </div>
-                            <AccountCredentialViewer payload={delivery.payload} />
+                            {delivery.kind === "RELAY_API_KEY" ? (
+                              <RelayKeyDeliveryCard payload={delivery.payload || ""} />
+                            ) : (
+                              <AccountCredentialViewer payload={delivery.payload} />
+                            )}
                             {delivery.kind === "CCE_DELIVERY_KEY" && (
                               <CceBundleDownload orderNo={order.order_no} deliveryId={delivery.id} />
                             )}
@@ -572,6 +585,23 @@ function PayContent() {
                   <p className="text-center text-[9px] leading-5 text-slate-600">
                     通常需要 1–2 分钟完成区块确认；到账后本页会自动更新。
                   </p>
+                </div>
+              )}
+
+              {channel === "stripe" && intent && !expired && !intent.mock && intent.pay_url && (
+                <div className="mt-5 w-full rounded-xl border border-[var(--status-good)]/25 bg-[var(--accent-soft)] p-3.5">
+                  <p className="text-center text-xs text-[var(--ink)]">
+                    支持 Visa · MasterCard · Apple Pay · Google Pay（美元结算）
+                  </p>
+                  <a
+                    href={intent.pay_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-primary mt-3 w-full"
+                  >
+                    前往 Stripe 国际卡收银台
+                    <ArrowUpRight size={14} />
+                  </a>
                 </div>
               )}
 

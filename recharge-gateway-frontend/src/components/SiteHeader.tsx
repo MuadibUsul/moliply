@@ -18,7 +18,7 @@ function navActive(pathname: string, href: string): boolean {
 export function SiteHeader() {
   const pathname = usePathname();
   const router = useRouter();
-  const { count } = useCart();
+  const { count, openDrawer } = useCart();
   const [megaOpen, setMegaOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -138,8 +138,13 @@ export function SiteHeader() {
             ◐
           </button>
 
-          <Link
-            href="/checkout"
+          <button
+            type="button"
+            onClick={() => {
+              setMegaOpen(false);
+              setSearchOpen(false);
+              openDrawer();
+            }}
             className="round-btn relative"
             aria-label="购物车"
             title="购物车"
@@ -150,7 +155,7 @@ export function SiteHeader() {
                 {count > 99 ? "99+" : count}
               </span>
             )}
-          </Link>
+          </button>
 
           <Link href="/orders" className="btn-primary py-2.5 text-[13.5px]">
             <span>我的订单</span>

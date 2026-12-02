@@ -62,6 +62,7 @@ PAYMENT_LABELS = {
     "alipay": "支付宝",
     "wechat_native": "微信支付",
     "alipay_f2f": "支付宝",
+    "stripe": "国际银行卡 / Apple Pay",
     "crypto": "加密货币",
     "nowpayments": "加密货币",
     "usdt_trc20": "USDT-TRC20",
@@ -71,6 +72,7 @@ PAYMENT_LABELS = {
     "mock": "模拟支付",
     "mock_wechat": "微信支付",
     "mock_alipay": "支付宝",
+    "mock_stripe": "国际银行卡 / Apple Pay",
 }
 
 
@@ -139,6 +141,7 @@ def create_order(
     user_id: int | None = None,
     user_agent: str = "",
     ref_code: str | None = None,
+    relay_delivery_mode: str = "auto_topup",
 ) -> Order:
     from contextlib import nullcontext
     from app.services.locks import redis_lock
@@ -202,6 +205,7 @@ def create_order(
             user_id=user_id,
             user_agent=user_agent,
             ref_code=ref_code,
+            relay_delivery_mode=relay_delivery_mode,
         )
 
 
@@ -404,6 +408,7 @@ def _create_order_locked(
     user_id: int | None = None,
     user_agent: str = "",
     ref_code: str | None = None,
+    relay_delivery_mode: str = "auto_topup",
 ) -> Order:
     order = Order(
         order_no=generate_order_no(db),
@@ -491,13 +496,15 @@ def _create_order_locked(
     db.add(order)
     clean_ref = "".join(ch for ch in (ref_code or "").strip().upper() if ch.isalnum() or ch in {"_", "-"})[:24]
     ref_fragment = f" ref={clean_ref}" if clean_ref else ""
+    clean_relay_mode = "new_key" if (relay_delivery_mode or "").strip().lower() == "new_key" else "auto_topup"
+    relay_fragment = f" relay_mode={clean_relay_mode}"
     db.add(
         AuditLog(
             actor="customer",
             action="order.create",
             entity_type="order",
             entity_id=order.order_no,
-            detail=f"amount={order.amount}{ref_fragment} ua={(user_agent or '')[:140]}".strip(),
+            detail=f"amount={order.amount}{ref_fragment}{relay_fragment} ua={(user_agent or '')[:120]}".strip(),
             ip=client_ip,
         )
     )
@@ -669,7 +676,7 @@ def create_payment(db: Session, order: Order, provider_name: str, client_ip: str
         order.payment_currency = intent.payment_currency
         order.payment_network = intent.network
         order.expires_at = utcnow() + timedelta(seconds=intent.expires_in)
-    elif intent.provider == "crypto" and raw_amount is not None:
+    elif intent.provider in {"crypto", "stripe"} and raw_amount is not None:
         order.payment_address = None
         order.payment_network = None
         order.payment_amount = Decimal(str(raw_amount))
@@ -1003,6 +1010,7 @@ def fulfill_order(db: Session, order: Order) -> Order:
         if _is_relay_item(db, item):
             import os
             import httpx
+            from app.models import RelayApiKey
             from app.relay import accounting as relay_accounting
 
             variant = db.get(ProductVariant, item.variant_id) if item.variant_id else None
@@ -1015,6 +1023,13 @@ def fulfill_order(db: Session, order: Order) -> Order:
             valid_days = max(30, int((variant.months if variant else 1) * 30))
             remote_base = (os.environ.get("RELAY_BASE_URL") or "").strip().rstrip("/")
             remote_secret = (os.environ.get("RELAY_INTERNAL_SECRET") or "").strip()
+            create_audit = (
+                db.query(AuditLog.detail)
+                .filter(AuditLog.action == "order.create", AuditLog.entity_id == order.order_no)
+                .first()
+            )
+            audit_detail = str(create_audit[0] or "") if create_audit else ""
+            delivery_mode = "new_key" if "relay_mode=new_key" in audit_detail else "auto_topup"
 
             for _ in range(missing):
                 payload_text = ""
@@ -1029,6 +1044,7 @@ def fulfill_order(db: Session, order: Order) -> Order:
                                 "owner_email": order.email,
                                 "order_no": order.order_no,
                                 "valid_days": valid_days,
+                                "delivery_mode": delivery_mode,
                             },
                             timeout=10.0,
                         )
@@ -1037,19 +1053,41 @@ def fulfill_order(db: Session, order: Order) -> Order:
                     except Exception:  # noqa: BLE001
                         logger.warning("Remote moliply.com key mint failed for %s; falling back locally", order.order_no)
                 if not payload_text:
-                    _key_row, plaintext_key = relay_accounting.issue_relay_key(
-                        db,
-                        credit_limit_usd=credit_usd,
-                        label=f"{item.product_name} ({order.order_no})",
-                        owner_email=order.email,
-                        order_no=order.order_no,
-                        valid_days=valid_days,
+                    normalized_owner = (order.email or "").strip().lower()
+                    existing_local = (
+                        db.query(RelayApiKey)
+                        .filter(
+                            RelayApiKey.owner_email == normalized_owner,
+                            RelayApiKey.status.in_(["ACTIVE", "EXHAUSTED"]),
+                        )
+                        .order_by(RelayApiKey.id.asc())
+                        .first()
+                        if (delivery_mode == "auto_topup" and normalized_owner)
+                        else None
                     )
-                    payload_text = relay_accounting.format_delivery_payload(
-                        plaintext_key,
-                        credit_usd=credit_usd,
-                        api_base=remote_base or "https://moliply.com",
-                    )
+                    if existing_local is not None:
+                        updated = relay_accounting.topup_key(db, existing_local.id, credit_usd) or existing_local
+                        rem = max(Decimal("0"), Decimal(updated.credit_limit_usd) - Decimal(updated.used_usd))
+                        payload_text = relay_accounting.format_topup_delivery_payload(
+                            updated.key_prefix,
+                            added_usd=credit_usd,
+                            total_remaining_usd=rem,
+                            api_base=remote_base or "https://moliply.com",
+                        )
+                    else:
+                        _key_row, plaintext_key = relay_accounting.issue_relay_key(
+                            db,
+                            credit_limit_usd=credit_usd,
+                            label=f"{item.product_name} ({order.order_no})",
+                            owner_email=order.email,
+                            order_no=order.order_no,
+                            valid_days=valid_days,
+                        )
+                        payload_text = relay_accounting.format_delivery_payload(
+                            plaintext_key,
+                            credit_usd=credit_usd,
+                            api_base=remote_base or "https://moliply.com",
+                        )
                 delivery = OrderDelivery(
                     order_item_id=item.id,
                     kind="RELAY_API_KEY",
@@ -1176,6 +1214,12 @@ def fulfill_order(db: Session, order: Order) -> Order:
     db.add(order)
     db.commit()
     db.refresh(order)
+    try:
+        from app.api.store import invalidate_store_cache
+
+        invalidate_store_cache()
+    except Exception:  # noqa: BLE001
+        pass
 
     if order.status == OrderStatus.DELIVERED and not was_delivered:
         delivered_count = sum(len(item.deliveries) for item in order.items)
@@ -1308,6 +1352,12 @@ def finalize_pending_order_if_delivered(db: Session, order_item_id: int) -> None
     db.add(order)
     db.commit()
     db.refresh(order)
+    try:
+        from app.api.store import invalidate_store_cache
+
+        invalidate_store_cache()
+    except Exception:  # noqa: BLE001
+        pass
     if not was_delivered:
         _send_delivery_notification_async(db, order)
 
