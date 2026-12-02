@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
-import { getAdminToken } from "@/lib/api";
+import { getAdminToken, setAdminToken } from "@/lib/api";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -12,6 +12,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const isLogin = pathname === "/admin/login";
 
   useEffect(() => {
+    if (typeof window !== "undefined" && window.location.hash.includes("admin_token=")) {
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+      const ssoToken = hashParams.get("admin_token");
+      if (ssoToken) {
+        setAdminToken(ssoToken);
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+    }
     if (isLogin) {
       setReady(true);
       return;
