@@ -149,7 +149,7 @@ export function BrandTile({
   const positionClass = /(^|\s)(absolute|fixed|sticky)(\s|$)/.test(className) ? "" : "relative";
   return (
     <span
-      className={`${positionClass} inline-flex shrink-0 items-center justify-center overflow-hidden ${className}`}
+      className={`brand-tile keep-light ${positionClass} inline-flex shrink-0 items-center justify-center overflow-hidden text-white ${className}`}
       style={{
         width: size,
         height: size,
@@ -162,7 +162,7 @@ export function BrandTile({
     >
       <span className="absolute inset-0 bg-[radial-gradient(circle_at_28%_12%,rgba(255,255,255,0.4),transparent_42%)]" />
       <span className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/20 to-transparent" />
-      <span className="relative">{spec.glyph(size)}</span>
+      <span className="keep-light relative text-white">{spec.glyph(size)}</span>
     </span>
   );
 }

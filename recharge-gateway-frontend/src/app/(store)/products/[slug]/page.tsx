@@ -168,41 +168,43 @@ export default function ProductDetailPage() {
         <span className="text-[var(--ink)]">{product.name}</span>
       </div>
 
-      <div className="mt-6 grid gap-8 lg:grid-cols-[1.02fr_0.98fr] lg:gap-12">
+      <div className="mt-6 grid gap-8 md:grid-cols-[1.02fr_0.98fr] lg:gap-12">
         {/* Visual */}
-        <div className="tone-mint relative overflow-hidden rounded-[28px] border border-[var(--line)] p-6 sm:p-8">
+        <div className="hero-showcase-inner relative overflow-hidden rounded-[28px] border border-[var(--line)] p-6 sm:p-8">
           <div className="relative flex min-h-[380px] flex-col items-center justify-center sm:min-h-[460px]">
-            <div className="absolute h-[290px] w-[290px] rounded-full border border-[#062338]/10 sm:h-[360px] sm:w-[360px]" />
-            <div className="absolute h-[220px] w-[360px] rounded-[50%] border border-[#0284C7]/20 sm:h-[280px] sm:w-[440px]" />
+            <div className="absolute h-[290px] w-[290px] rounded-full border border-[var(--line)] sm:h-[360px] sm:w-[360px]" />
+            <div className="absolute h-[220px] w-[360px] rounded-[50%] border border-[var(--status-good)]/20 sm:h-[280px] sm:w-[440px]" />
             <BrandTile logoKey={product.logo_key} size={172} className="relative animate-float" />
-            <h2 className="relative mt-8 font-display text-[32px] font-semibold text-[#062338]">{product.name}</h2>
-            <p className="label-mono relative mt-2 text-[#062338]/65">
-              {product.brand} · {variant?.label || "DIGITAL SUPPLY"}
+            <h2 className="relative mt-8 text-center font-display text-[30px] font-semibold text-[var(--ink)]">{product.name}</h2>
+            <p className="label-mono relative mt-2 text-[var(--ink-2)]">
+              {product.brand} · {variant?.label && variant.label !== product.name ? variant.label : "DIGITAL SUPPLY"}
             </p>
           </div>
 
-          <div className="relative mt-2 flex items-center justify-center gap-2">
-            {product.variants.map((item, index) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setVariantId(item.id)}
-                className={`flex h-8 w-8 items-center justify-center rounded-full border font-mono text-[11px] transition ${
-                  variant?.id === item.id
-                    ? "keep-light border-[#062338] bg-[#062338] text-white"
-                    : "border-[#062338]/20 bg-white/60 text-[#062338]"
-                }`}
-                aria-label={`选择规格 ${item.label}`}
-              >
-                {index + 1}
-              </button>
-            ))}
-          </div>
+          {product.variants.length > 1 && (
+            <div className="relative mt-2 flex items-center justify-center gap-2">
+              {product.variants.map((item, index) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setVariantId(item.id)}
+                  className={`flex h-8 w-8 items-center justify-center rounded-full border font-mono text-[11px] transition ${
+                    variant?.id === item.id
+                      ? "keep-light border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
+                      : "border-[var(--line)] bg-[var(--panel)] text-[var(--ink)]"
+                  }`}
+                  aria-label={`选择规格 ${item.label}`}
+                >
+                  {index + 1}
+                </button>
+              ))}
+            </div>
+          )}
 
-          <div className="relative mt-5 grid grid-cols-3 gap-2 text-center text-[11px] font-medium text-[#062338]/75">
-            <span className="rounded-full border border-[#062338]/12 bg-white/65 px-2 py-2">24H 自动交付</span>
-            <span className="rounded-full border border-[#062338]/12 bg-white/65 px-2 py-2">状态可追踪</span>
-            <span className="rounded-full border border-[#062338]/12 bg-white/65 px-2 py-2">专业售后</span>
+          <div className="relative mt-5 grid grid-cols-3 gap-2 text-center text-[11px] font-medium text-[var(--ink-2)]">
+            <span className="rounded-full border border-[var(--line)] bg-[var(--panel)] px-2 py-2">24H 自动交付</span>
+            <span className="rounded-full border border-[var(--line)] bg-[var(--panel)] px-2 py-2">状态可追踪</span>
+            <span className="rounded-full border border-[var(--line)] bg-[var(--panel)] px-2 py-2">专业售后</span>
           </div>
         </div>
 
@@ -218,25 +220,29 @@ export default function ProductDetailPage() {
             ))}
           </div>
 
-          <h1 className="mt-5 font-display text-[34px] font-bold leading-tight tracking-tight text-white sm:text-[42px]">
+          <h1 className="mt-5 font-display text-[32px] font-semibold leading-tight tracking-tight text-[var(--ink)] sm:text-[40px]">
             {product.name}
-            <br />
-            <span className="text-slate-200">{variant?.label || product.subtitle}</span>
+            {variant?.label && variant.label !== product.name && (
+              <>
+                <br />
+                <span className="text-[var(--ink-2)]">{variant.label}</span>
+              </>
+            )}
           </h1>
-          <p className="mt-3 text-sm text-slate-500">{product.subtitle}</p>
+          <p className="mt-3 text-sm leading-relaxed text-[var(--ink-2)]">{product.subtitle}</p>
 
-          <div className="mt-6 flex items-end justify-between gap-4 border-b border-white/[0.07] pb-6">
+          <div className="mt-6 flex items-end justify-between gap-4 border-b border-[var(--line)] pb-6">
             <div className="flex items-baseline gap-3">
               <span className="price text-[34px]">{formatMoney(currentPrice)}</span>
               {originalPrice && (
-                <span className="text-sm text-slate-600 line-through">{formatMoney(originalPrice)}</span>
+                <span className="text-sm text-[var(--ink-3)] line-through">{formatMoney(originalPrice)}</span>
               )}
             </div>
-            <span className="pb-1 text-[11px] text-slate-600">已售 {formatNumber(product.sold_count)}+</span>
+            <span className="pb-1 text-[11px] text-[var(--ink-3)]">已售 {formatNumber(product.sold_count)}+</span>
           </div>
 
           <div className="mt-6">
-            <p className="mb-3 text-xs font-medium text-slate-400">选择服务规格</p>
+            <p className="mb-3 text-xs font-medium text-[var(--ink-2)]">选择服务规格</p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {product.variants.map((item) => (
                 <button
@@ -245,13 +251,13 @@ export default function ProductDetailPage() {
                   onClick={() => setVariantId(item.id)}
                   className={`rounded-xl border px-4 py-3 text-left transition ${
                     variant?.id === item.id
-                      ? "border-brand-400/45 bg-brand-500/[0.12] shadow-[inset_0_0_0_1px_rgba(96,165,250,0.12)]"
-                      : "border-white/[0.09] bg-white/[0.02] hover:border-white/20"
+                      ? "border-[var(--status-good)] bg-[var(--accent-soft)] shadow-[inset_0_0_0_1px_rgba(2,132,199,0.2)]"
+                      : "border-[var(--line)] bg-[var(--panel)] hover:border-[var(--ink)]"
                   }`}
                 >
                   <span className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-slate-200">{item.label}</span>
-                    <span className="text-[10px] text-slate-500">{formatMoney(item.price, 0)}</span>
+                    <span className="text-xs font-medium text-[var(--ink)]">{item.label}</span>
+                    <span className="font-mono text-[10.5px] text-[var(--ink-3)]">{formatMoney(item.price, 0)}</span>
                   </span>
                 </button>
               ))}
@@ -259,15 +265,19 @@ export default function ProductDetailPage() {
           </div>
 
           <div className="mt-6">
-            <p className="mb-3 text-xs font-medium text-slate-400">交付形式</p>
+            <p className="mb-3 text-xs font-medium text-[var(--ink-2)]">交付形式</p>
             <div className="flex flex-wrap gap-2">
-              <span className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] text-slate-300">
-                <Check size={12} className="text-emerald-300" />
+              <span className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3.5 py-2 text-[11.5px] text-[var(--ink)]">
+                <Check size={12} className="text-[var(--status-good)]" />
                 {product.delivery_label}
               </span>
-              <span className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] text-slate-300">
-                <Check size={12} className="text-emerald-300" />
-                {product.delivery_type === "ACTIVATION_CODE" ? "免密自助充能" : "账密直发"}
+              <span className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3.5 py-2 text-[11.5px] text-[var(--ink)]">
+                <Check size={12} className="text-[var(--status-good)]" />
+                {product.fulfillment_strategy === "RELAY_API_KEY"
+                  ? "秒发 API Key · 即买即用"
+                  : product.delivery_type === "ACTIVATION_CODE"
+                    ? "免密自助充能"
+                    : "付款后即时自动发货"}
               </span>
               {availabilityNote && (
                 <span

@@ -44,7 +44,7 @@ export type Product = {
   features: ProductFeature[];
   faq: ProductFaq[];
   active: boolean;
-  fulfillment_strategy?: "STOCK" | "JIT_ACCOUNT_RECHARGE" | "CCE_ACCOUNT_KEY";
+  fulfillment_strategy?: "STOCK" | "JIT_ACCOUNT_RECHARGE" | "CCE_ACCOUNT_KEY" | "RELAY_API_KEY";
   variants: ProductVariant[];
   stock: number | null;
   availability?: "IN_STOCK" | "BACKORDER" | "RESTOCKING";

@@ -343,6 +343,54 @@ body {
     linear-gradient(90deg, rgba(5, 28, 45, 0.95) 0%, rgba(6, 35, 56, 0.85) 50%, rgba(8, 52, 82, 0.35) 100%),
     url("/characters/hero-banner.webp") right center / cover no-repeat;
 }
+.closing-banner h1,
+.closing-banner h2,
+.closing-banner h3,
+.closing-banner .section-title {
+  color: #F0FAFF !important;
+}
+.closing-banner p {
+  color: rgba(240, 250, 255, 0.84) !important;
+}
+.closing-banner .btn-line {
+  color: #F0FAFF !important;
+  border-color: rgba(240, 250, 255, 0.45) !important;
+}
+.closing-banner .btn-line:hover {
+  background: rgba(240, 250, 255, 0.14) !important;
+}
+
+.hero-showcase-inner {
+  background: var(--mint);
+  color: #062338;
+}
+.hero-showcase-subcard {
+  background: rgba(255, 255, 255, 0.84);
+  border-color: rgba(6, 35, 56, 0.12);
+}
+.hero-showcase-subcard:hover {
+  background: #FFFFFF;
+  border-color: #0284C7;
+}
+.hero-showcase-art {
+  background: #F5FCFF;
+}
+:root[data-theme="dark"] .hero-showcase-inner {
+  background: rgba(12, 42, 66, 0.72);
+  color: #E6F6FC;
+  border: 1px solid rgba(125, 211, 252, 0.14);
+}
+:root[data-theme="dark"] .hero-showcase-subcard {
+  background: rgba(6, 23, 37, 0.78);
+  border-color: rgba(125, 211, 252, 0.16);
+}
+:root[data-theme="dark"] .hero-showcase-subcard:hover {
+  background: rgba(10, 34, 54, 0.95);
+  border-color: #38BDF8;
+}
+:root[data-theme="dark"] .hero-showcase-art {
+  background: rgba(14, 48, 74, 0.55);
+}
 
 .solais-footer {
   margin: 0 18px 18px;
@@ -683,7 +731,7 @@ body {
 }
 
 /* Harmonize nested storefront utility classes in Light Ice-Blue mode (excluding dark inverse sections) */
-:root:not([data-theme="dark"]) .store-shell :is(.text-white, .text-slate-50, .text-slate-100, .text-slate-200):not(.keep-light, .closing-banner *, .solais-footer *, .tone-inverse *, .btn-primary, .btn-primary *, .pay-mark) {
+:root:not([data-theme="dark"]) .store-shell :is(.text-white, .text-slate-50, .text-slate-100, .text-slate-200):not(.keep-light, .keep-light *, .brand-tile, .brand-tile *, .closing-banner *, .solais-footer *, .tone-inverse *, .btn-primary, .btn-primary *, .pay-mark) {
   color: var(--ink);
 }
 :root:not([data-theme="dark"]) .store-shell :is(.text-slate-300, .text-slate-400):not(.closing-banner *, .solais-footer *, .tone-inverse *) {

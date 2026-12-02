@@ -27,7 +27,7 @@ export default function StoreLayout({ children }: { children: React.ReactNode })
         </svg>
 
         <SiteHeader />
-        <main className="flex-1 pb-24 lg:pb-0">{children}</main>
+        <main className="flex-1 pb-20 min-[861px]:pb-0">{children}</main>
         <SiteFooter />
         <MobileTabBar />
         <CartToast />

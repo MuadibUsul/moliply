@@ -140,7 +140,7 @@ export default function HomePage() {
           </h1>
 
           <p
-            className="mx-auto mt-5 max-w-[640px] text-[17px] leading-relaxed sm:text-[18.5px]"
+            className="mx-auto mt-5 max-w-[740px] text-balance text-[17px] leading-relaxed sm:text-[18.5px]"
             style={{ color: "inherit", opacity: 0.84 }}
           >
             全球数字订阅与生产力工具，一站式选购。从下单到交付，简单、透明、快捷。
@@ -186,9 +186,9 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="tone-mint grid items-stretch gap-5 rounded-[24px] p-5 sm:p-7 lg:grid-cols-[1.08fr_0.92fr]">
+          <div className="hero-showcase-inner grid items-stretch gap-5 rounded-[24px] p-5 sm:p-7 md:grid-cols-[1.08fr_0.92fr]">
             <div className="flex flex-col justify-between">
-              <div className="overflow-hidden rounded-[18px] border border-[#062338]/12 bg-white/85 p-2 shadow-sm">
+              <div className="hero-showcase-subcard overflow-hidden rounded-[18px] border p-2 shadow-sm">
                 <img
                   src="/characters/hero-banner.webp"
                   alt="MOLIPLY Ecosystem"
@@ -196,13 +196,13 @@ export default function HomePage() {
                 />
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#062338]/15 pt-3.5">
-                <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[12.5px] font-medium text-[#062338]/80">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3.5">
+                <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[12.5px] font-medium text-[var(--ink-2)]">
                   {ASSURANCES.map((item) => {
                     const Icon = ASSURANCE_ICONS[item.icon as keyof typeof ASSURANCE_ICONS] || ShieldCheck;
                     return (
                       <span key={item.title} className="inline-flex items-center gap-1.5">
-                        <Icon size={13} className="text-[#0284C7]" />
+                        <Icon size={13} className="text-[var(--status-good)]" />
                         {item.title}
                       </span>
                     );
@@ -220,9 +220,9 @@ export default function HomePage() {
                 <Link
                   key={unit.label}
                   href={unit.href}
-                  className="group flex flex-col justify-between rounded-[18px] border border-[#062338]/12 bg-white/80 p-2.5 transition hover:-translate-y-1 hover:border-[#0284C7] hover:bg-white"
+                  className="hero-showcase-subcard group flex flex-col justify-between rounded-[18px] border p-2.5 transition hover:-translate-y-1"
                 >
-                  <div className="flex aspect-[4/4.5] items-center justify-center overflow-hidden rounded-[12px] bg-[#F5FCFF] p-1.5">
+                  <div className="hero-showcase-art flex aspect-[4/4.5] items-center justify-center overflow-hidden rounded-[12px] p-1.5">
                     <img
                       src={unit.img}
                       alt={unit.label}
@@ -230,8 +230,8 @@ export default function HomePage() {
                     />
                   </div>
                   <div className="mt-2.5 px-0.5">
-                    <div className="font-mono text-[12px] font-medium text-[#062338]">{unit.label}</div>
-                    <div className="label-mono mt-0.5 text-[10px] text-[#0284C7]">{unit.sub}</div>
+                    <div className="font-mono text-[12px] font-medium text-[var(--ink)]">{unit.label}</div>
+                    <div className="label-mono mt-0.5 text-[10px] text-[var(--status-good)]">{unit.sub}</div>
                   </div>
                 </Link>
               ))}
@@ -302,7 +302,7 @@ export default function HomePage() {
                   <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[#062338]/15 bg-white/55 text-[#062338]">
                     <Icon size={20} strokeWidth={1.8} />
                   </span>
-                  <span className="label-mono text-[#062338]/60">0{idx + 1}</span>
+                  <span className="label-mono text-[#062338]/60">{String(idx + 1).padStart(2, "0")}</span>
                 </div>
                 <div className="mt-6">
                   <h3 className="font-display text-[26px] font-semibold text-[#062338]">{category.title}</h3>
@@ -386,7 +386,7 @@ export default function HomePage() {
                       <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--panel)] text-[var(--status-good)]">
                         <Icon size={17} />
                       </span>
-                      <span className="label-mono">0{index + 1}</span>
+                      <span className="label-mono">{String(index + 1).padStart(2, "0")}</span>
                     </div>
                     <h3 className="mt-4 font-display text-[22px] font-semibold text-[var(--ink)]">{item.title}</h3>
                     <p className="mt-1.5 text-[13.5px] leading-relaxed text-[var(--ink-2)]">{item.desc}</p>

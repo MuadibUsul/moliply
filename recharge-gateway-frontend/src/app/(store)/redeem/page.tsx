@@ -33,17 +33,17 @@ function RedeemContent() {
         <LiveSupplyTelemetry className="mx-auto mt-8 max-w-3xl" />
         <RedeemWizard initialCode={code} />
 
-        <div className="mt-8 grid gap-2 rounded-2xl border border-white/[0.06] bg-white/[0.018] p-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="surface mt-8 grid gap-2 p-3 sm:grid-cols-2 lg:grid-cols-4">
           {FEATURES.map((feature) => {
             const Icon = feature.icon;
             return (
               <div key={feature.label} className="flex items-center gap-3 rounded-xl px-3 py-3">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.07] bg-white/[0.03] text-brand-300">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--panel-2)] text-[var(--status-good)]">
                   <Icon size={15} />
                 </span>
                 <div>
-                  <p className="text-[11px] font-medium text-slate-300">{feature.label}</p>
-                  <p className="mt-0.5 text-[10px] text-slate-600">{feature.desc}</p>
+                  <p className="text-xs font-medium text-[var(--ink)]">{feature.label}</p>
+                  <p className="mt-0.5 text-[11px] text-[var(--ink-3)]">{feature.desc}</p>
                 </div>
               </div>
             );

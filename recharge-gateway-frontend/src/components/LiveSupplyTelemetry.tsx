@@ -79,7 +79,12 @@ export function LiveSupplyTelemetry({ className = "" }: { className?: string }) 
   }
 
   if (!data) {
-    return <div className={`skeleton h-[54px] rounded-full ${className}`} />;
+    return (
+      <div className={`surface flex items-center gap-2.5 rounded-full px-5 py-3 text-xs text-[var(--ink-2)] ${className}`}>
+        <Radar size={14} className="animate-pulse text-[var(--status-good)]" />
+        <span>充能网关实时遥测同步中…</span>
+      </div>
+    );
   }
 
   const style = STATUS_STYLE[data.gateway_status] ?? STATUS_STYLE.NORMAL;
@@ -103,16 +108,18 @@ export function LiveSupplyTelemetry({ className = "" }: { className?: string }) 
 
       <span className="inline-flex items-center gap-1.5 text-[var(--ink-2)]">
         <Gauge size={14} className="text-[var(--ink-3)]" />
-        近 {data.window_hours}h 平均充能耗时：
-        <strong className="font-mono text-[var(--ink)]">{data.avg_seconds}s</strong>
+        <span>{`近 ${data.window_hours}h 平均充能耗时：`}</span>
+        <strong className="font-mono text-[var(--ink)]">{`${data.avg_seconds}s`}</strong>
       </span>
 
       <span className="hidden h-3.5 w-px bg-[var(--line)] sm:block" />
 
       <span className="inline-flex items-center gap-1.5 text-[var(--ink-2)]">
         <Activity size={14} className="text-[var(--ink-3)]" />
-        近 {data.window_hours}h 成功
-        <strong className="font-mono text-[var(--ink)]">{data.succeeded_in_window}</strong> 单
+        <span>{`近 ${data.window_hours}h 自动交付就绪`}</span>
+        {data.succeeded_in_window > 0 && (
+          <strong className="font-mono text-[var(--ink)]">{`· 已完成 ${data.succeeded_in_window} 单`}</strong>
+        )}
       </span>
 
       {latest && (
