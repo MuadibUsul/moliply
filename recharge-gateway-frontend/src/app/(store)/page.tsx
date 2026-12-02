@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import {
   Activity,
@@ -12,12 +10,14 @@ import {
   Sparkles,
   Zap,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { LiveSupplyTelemetry } from "@/components/LiveSupplyTelemetry";
+import { CausticsCanvas } from "@/components/CausticsCanvas";
+import { HomeProductsFallback } from "@/components/HomeProductsFallback";
+import { LiveSupplyTelemetry, type TelemetryData } from "@/components/LiveSupplyTelemetry";
 import { ProductCard } from "@/components/ProductCard";
 import { ASSURANCES, BRAND, CATEGORY_CARDS } from "@/config/brand";
-import { api } from "@/lib/api";
 import type { Product, ProductsResponse } from "@/lib/types";
+
+export const revalidate = 30;
 
 const CATEGORY_ICONS = {
   sparkles: Sparkles,
@@ -40,86 +40,54 @@ const ASSURANCE_ICONS = {
   headset: Headphones,
 } as const;
 
-function CausticsCanvas() {
-  const ref = useRef<HTMLCanvasElement | null>(null);
+async function fetchHomeInitialData(): Promise<{
+  products: Product[];
+  telemetry: TelemetryData | null;
+}> {
+  const envKey = "SSR_PREFETCH_ORIGIN";
+  const apiKey = "API_PROXY_TARGET";
+  const origin = (
+    process.env[envKey] ||
+    process.env[apiKey] ||
+    "http://api:8000"
+  ).replace(/\/$/, "");
 
-  useEffect(() => {
-    const c = ref.current;
-    if (!c) return;
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
+  const [prodRes, teleRes] = await Promise.allSettled([
+    fetch(`${origin}/api/v1/store/products?sort=popular&page_size=5`, {
+      next: { revalidate: 30 },
+      signal: AbortSignal.timeout(3500),
+    }),
+    fetch(`${origin}/api/v1/store/live-telemetry`, {
+      next: { revalidate: 30 },
+      signal: AbortSignal.timeout(3500),
+    }),
+  ]);
 
-    const bubbles = Array.from({ length: 32 }, (_, i) => ({
-      x: ((i * 97) % 1000) / 1000,
-      y: ((i * 163) % 1000) / 1000,
-      r: 1.2 + (i % 4) * 1.1,
-      sp: 0.0004 + (i % 5) * 0.00018,
-    }));
+  let products: Product[] = [];
+  let telemetry: TelemetryData | null = null;
 
-    let t = 0;
-    let raf = 0;
+  if (prodRes.status === "fulfilled" && prodRes.value.ok) {
+    try {
+      const data = (await prodRes.value.json()) as ProductsResponse;
+      products = data.items || [];
+    } catch {
+      products = [];
+    }
+  }
 
-    const draw = () => {
-      const w = (c.width = c.clientWidth || 1200);
-      const h = (c.height = c.clientHeight || 700);
-      ctx.clearRect(0, 0, w, h);
+  if (teleRes.status === "fulfilled" && teleRes.value.ok) {
+    try {
+      telemetry = (await teleRes.value.json()) as TelemetryData;
+    } catch {
+      telemetry = null;
+    }
+  }
 
-      for (let i = 0; i < 6; i++) {
-        const cx = w * (0.22 + i * 0.11 + Math.sin(t * 0.7 + i) * 0.03);
-        const grad = ctx.createLinearGradient(cx, 0, cx + Math.sin(t + i) * 90, h * 0.68);
-        grad.addColorStop(0, "rgba(255, 255, 255, 0.22)");
-        grad.addColorStop(0.5, "rgba(186, 238, 255, 0.08)");
-        grad.addColorStop(1, "rgba(255, 255, 255, 0)");
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(cx - 42, 0);
-        ctx.lineTo(cx + 42, 0);
-        ctx.lineTo(cx + 150 + Math.sin(t + i) * 40, h * 0.68);
-        ctx.lineTo(cx - 150 + Math.sin(t + i) * 40, h * 0.68);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      bubbles.forEach((b, idx) => {
-        b.y -= b.sp;
-        if (b.y < 0) b.y = 1;
-        const bx = (b.x + Math.sin(t * 1.4 + idx) * 0.01) * w;
-        const by = b.y * h;
-        ctx.beginPath();
-        ctx.arc(bx, by, b.r, 0, Math.PI * 2);
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
-        ctx.lineWidth = 0.9;
-        ctx.stroke();
-      });
-
-      t += 0.012;
-      raf = window.requestAnimationFrame(draw);
-    };
-
-    draw();
-    return () => window.cancelAnimationFrame(raf);
-  }, []);
-
-  return <canvas ref={ref} className="pointer-events-none absolute inset-0 z-[1] h-full w-full opacity-65" />;
+  return { products, telemetry };
 }
 
-export default function HomePage() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    setLoading(true);
-    setError(null);
-    api<ProductsResponse>("/api/v1/store/products?sort=popular&page_size=5")
-      .then((data) => setProducts(data.items))
-      .catch((err: Error) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+export default async function HomePage() {
+  const { products, telemetry } = await fetchHomeInitialData();
 
   return (
     <div className="overflow-hidden">
@@ -161,10 +129,7 @@ export default function HomePage() {
             </a>
           </div>
 
-          <div
-            className="label-mono mt-4"
-            style={{ color: "inherit", opacity: 0.68 }}
-          >
+          <div className="label-mono mt-4" style={{ color: "inherit", opacity: 0.68 }}>
             {BRAND.subtitle} · 24H AUTO-DELIVERY · MOLIPLY ECOSYSTEM
           </div>
         </div>
@@ -192,6 +157,10 @@ export default function HomePage() {
                 <img
                   src="/characters/hero-banner.webp"
                   alt="MOLIPLY Ecosystem"
+                  width={1080}
+                  height={413}
+                  fetchPriority="high"
+                  decoding="async"
                   className="aspect-[16/9] w-full rounded-[13px] object-cover"
                 />
               </div>
@@ -226,6 +195,9 @@ export default function HomePage() {
                     <img
                       src={unit.img}
                       alt={unit.label}
+                      width={268}
+                      height={480}
+                      decoding="async"
                       className="h-full w-full object-contain transition duration-300 group-hover:scale-105"
                     />
                   </div>
@@ -320,7 +292,7 @@ export default function HomePage() {
 
       {/* SECTION 2: HOT PRODUCTS */}
       <section className="container-page section-space pt-6">
-        <LiveSupplyTelemetry className="mb-8" />
+        <LiveSupplyTelemetry className="mb-8" initialData={telemetry} />
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="eyebrow">HANDPICKED FOR YOU</p>
@@ -335,24 +307,14 @@ export default function HomePage() {
           </Link>
         </div>
 
-        {error ? (
-          <div className="surface flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
-            <p className="text-sm text-[var(--ink-2)]">商品列表暂时没有加载出来：{error}</p>
-            <button type="button" onClick={load} className="btn-soft">重新加载</button>
+        {products.length > 0 ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {products.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
           </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            {loading
-              ? Array.from({ length: 5 }).map((_, index) => (
-                  <div key={index} className="surface min-h-[230px] p-5">
-                    <div className="skeleton h-14 w-14" />
-                    <div className="skeleton mt-5 h-4 w-28" />
-                    <div className="skeleton mt-2 h-3 w-36" />
-                    <div className="skeleton mt-8 h-6 w-20" />
-                  </div>
-                ))
-              : products.map((product) => <ProductCard key={product.id} product={product} />)}
-          </div>
+          <HomeProductsFallback />
         )}
       </section>
 
@@ -372,8 +334,12 @@ export default function HomePage() {
                 支付后自动发货，激活码与充能进度全程可查，售后有据可依。
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
-                <Link href="/products" className="btn-primary">开始补给 →</Link>
-                <Link href="/help" className="btn-secondary">查看帮助</Link>
+                <Link href="/products" className="btn-primary">
+                  开始补给 →
+                </Link>
+                <Link href="/help" className="btn-secondary">
+                  查看帮助
+                </Link>
               </div>
             </div>
 

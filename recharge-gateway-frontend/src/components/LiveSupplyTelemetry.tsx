@@ -4,7 +4,7 @@ import { Activity, CheckCircle2, Gauge, Radar, WifiOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 
-type Telemetry = {
+export type TelemetryData = {
   gateway_status: "NORMAL" | "BUSY" | "DEGRADED";
   uptime_percent: number;
   window_hours: number;
@@ -14,7 +14,7 @@ type Telemetry = {
   recent: { at: string; email: string; sku_label: string }[];
 };
 
-const STATUS_STYLE: Record<Telemetry["gateway_status"], { label: string; dot: string; text: string }> = {
+const STATUS_STYLE: Record<TelemetryData["gateway_status"], { label: string; dot: string; text: string }> = {
   NORMAL: {
     label: "正常",
     dot: "bg-emerald-500",
@@ -42,14 +42,21 @@ function relativeTime(iso: string): string {
   return `${hours} 小时前`;
 }
 
-export function LiveSupplyTelemetry({ className = "" }: { className?: string }) {
-  const [data, setData] = useState<Telemetry | null>(null);
+export function LiveSupplyTelemetry({
+  className = "",
+  initialData = null,
+}: {
+  className?: string;
+  initialData?: TelemetryData | null;
+}) {
+  const [data, setData] = useState<TelemetryData | null>(initialData);
   const [failed, setFailed] = useState(false);
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
+    if (initialData) return;
     let cancelled = false;
-    api<Telemetry>("/api/v1/store/live-telemetry")
+    api<TelemetryData>("/api/v1/store/live-telemetry")
       .then((payload) => {
         if (!cancelled) {
           setData(payload);
@@ -62,7 +69,7 @@ export function LiveSupplyTelemetry({ className = "" }: { className?: string }) 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialData]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setTick((value) => value + 1), 30_000);

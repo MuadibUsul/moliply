@@ -1,4 +1,5 @@
 import logging
+import time
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -46,16 +47,40 @@ SORT_OPTIONS = {
 }
 
 
+_STORE_TTL_SEC = 15.0
+_STORE_CACHE: dict[str, tuple[float, dict]] = {}
+
+
+def _cache_get(key: str) -> dict | None:
+    hit = _STORE_CACHE.get(key)
+    if hit and hit[0] > time.monotonic():
+        return hit[1]
+    return None
+
+
+def _cache_set(key: str, val: dict, ttl: float = _STORE_TTL_SEC) -> dict:
+    if len(_STORE_CACHE) > 128:
+        _STORE_CACHE.clear()
+    _STORE_CACHE[key] = (time.monotonic() + ttl, val)
+    return val
+
+
 @router.get("/categories")
 def categories(db: Session = Depends(get_db)) -> dict:
-    return {"items": list_categories(db)}
+    cached = _cache_get("categories")
+    if cached is not None:
+        return cached
+    return _cache_set("categories", {"items": list_categories(db)})
 
 
 @router.get("/live-telemetry")
 @limiter.limit(settings.lookup_rate_limit)
 def live_telemetry(request: Request, db: Session = Depends(get_db)) -> dict:
     """Anonymous supply-health strip shown on the home and redeem pages."""
-    return telemetry.live_telemetry(db)
+    cached = _cache_get("live_telemetry")
+    if cached is not None:
+        return cached
+    return _cache_set("live_telemetry", telemetry.live_telemetry(db))
 
 
 @router.get("/status")
@@ -142,6 +167,12 @@ def products(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=12, ge=1, le=48),
 ) -> dict:
+    cache_key = f"products:{(category or '').upper()}:{(delivery or '').upper()}:{sort}:{page}:{page_size}" if not q else None
+    if cache_key:
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
+
     query = db.query(Product).filter(Product.active.is_(True))
     if category and category.upper() != "ALL":
         try:
@@ -156,7 +187,7 @@ def products(
     total = query.count()
     order_by = SORT_OPTIONS.get(sort, SORT_OPTIONS["default"])
     rows = query.order_by(*order_by).offset((page - 1) * page_size).limit(page_size).all()
-    return {
+    payload = {
         "items": [serialize_product(db, product) for product in rows],
         "total": total,
         "page": page,
@@ -164,6 +195,7 @@ def products(
         "categories": list_categories(db),
         "delivery_options": [{"key": key, "label": label} for key, label in DELIVERY_LABELS.items()],
     }
+    return _cache_set(cache_key, payload) if cache_key else payload
 
 
 @router.get("/products/{slug}")
