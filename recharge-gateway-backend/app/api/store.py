@@ -102,7 +102,7 @@ def public_system_status(request: Request, db: Session = Depends(get_db)) -> dic
         },
         {
             "key": "relay",
-            "name": "AI API 透明中转站（api.moliply.shop）",
+            "name": "MOLIPLY API 统一网关（moliply.com）",
             "status": "operational" if (active_ch > 0 or len(ch_rows) == 0) else "degraded",
             "detail": f"活跃上游通道 {active_ch} 条 · 24h 平均首字延迟 {avg_ttft} ms"
             + (f" · 熔断自愈中 {degraded_ch} 条" if degraded_ch else ""),

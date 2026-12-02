@@ -19,19 +19,13 @@ function RedeemContent() {
 
   return (
     <div className="relative">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[520px] overflow-hidden">
-        <div className="absolute left-1/2 top-0 h-[420px] w-[900px] -translate-x-1/2 rounded-full bg-brand-600/[0.14] blur-[120px]" />
-        <div className="absolute left-[18%] top-40 h-px w-[380px] rotate-[12deg] bg-gradient-to-r from-transparent via-cyan-300/15 to-transparent" />
-        <div className="absolute right-[14%] top-52 h-px w-[300px] -rotate-[18deg] bg-gradient-to-r from-transparent via-brand-300/15 to-transparent" />
-      </div>
-
-      <div className="container-page relative pb-16 pt-12">
+      <div className="container-page relative pb-16 pt-28">
         <div className="text-center">
           <p className="eyebrow justify-center">MOLIPLY AUTO-RECHARGE GATEWAY</p>
-          <h1 className="mt-4 font-display text-[30px] font-bold tracking-tight text-white sm:text-[40px]">
+          <h1 className="section-title mt-4 text-[var(--ink)]">
             MOLIPLY · 免密自助充能中心
           </h1>
-          <p className="mx-auto mt-3 max-w-xl text-sm text-slate-500">
+          <p className="mx-auto mt-3 max-w-xl text-sm text-[var(--ink-2)]">
             输入 MOLI 激活码，按指引完成核销，实时查看自动充能进度。
           </p>
         </div>

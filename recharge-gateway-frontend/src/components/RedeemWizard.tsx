@@ -237,12 +237,12 @@ export function RedeemWizard({ initialCode = "" }: { initialCode?: string }) {
             <div key={label} className="flex flex-1 items-start last:flex-none">
               <div className="flex w-16 flex-col items-center gap-2 sm:w-20">
                 <span
-                  className={`flex h-9 w-9 items-center justify-center rounded-full border text-[11px] transition ${
+                  className={`flex h-9 w-9 items-center justify-center rounded-full border font-mono text-[11px] transition ${
                     done
-                      ? "border-brand-400/40 bg-brand-500 text-white"
+                      ? "keep-light border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
                       : active
-                        ? "border-brand-400/60 bg-brand-500/15 text-brand-200 shadow-glow-sm"
-                        : "border-slate-700 bg-ink-950 text-slate-500"
+                        ? "border-[var(--status-good)] bg-[var(--mint)] text-[#062338]"
+                        : "border-[var(--line)] bg-[var(--panel)] text-[var(--ink-3)]"
                   }`}
                 >
                   {done ? <Check size={16} /> : number}

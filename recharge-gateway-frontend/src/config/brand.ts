@@ -1,27 +1,28 @@
 export const BRAND = {
   nameEn: "MOLIPLY",
-  nameCn: "模力补给",
+  nameCn: "Digital Supply",
   subtitle: "AI 会员 · 软件订阅 · 数字商品",
   slogan: "让优质数字服务，触手可及。",
   codePrefix: "MOLI",
   description:
-    "MOLIPLY 模力补给提供 AI 会员、软件订阅与数字商品的 24 小时自动交付服务。下单、支付、核销进度全程可查。",
+    "MOLIPLY 提供 AI 会员、软件订阅、API 额度与数字商品的 24 小时自动交付服务。下单、支付、核销进度全程可查。",
   palette: {
-    bg: "#0B0F19",
-    primary: "#2563EB",
-    accent: "#06B6D4",
+    bg: "#E6F4F9",
+    primary: "#072D47",
+    accent: "#0284C7",
   },
+  gatewayUrl: "https://moliply.com",
+  apiBaseUrl: "https://api.moliply.com",
   contactWechat: process.env.NEXT_PUBLIC_CONTACT_WECHAT || "MOLIPLY-SUPPORT",
-  storeUrl: process.env.NEXT_PUBLIC_STORE_URL || "http://localhost:3000",
-  redeemUrl: process.env.NEXT_PUBLIC_REDEEM_URL || "http://localhost:3000/redeem",
+  storeUrl: process.env.NEXT_PUBLIC_STORE_URL || "https://moliply.shop",
+  redeemUrl: process.env.NEXT_PUBLIC_REDEEM_URL || "https://moliply.shop/redeem",
 } as const;
 
 export const NAV_LINKS = [
   { href: "/", label: "首页" },
   { href: "/products", label: "全部商品" },
   { href: "/products?category=AI_MEMBERSHIP", label: "AI 会员" },
-  { href: "/products?category=SOFTWARE", label: "软件订阅" },
-  { href: "/products?category=DIGITAL", label: "数字商品" },
+  { href: "/redeem", label: "自助充能" },
   { href: "/help", label: "帮助中心" },
 ] as const;
 
@@ -46,7 +47,7 @@ export const CATEGORY_CARDS = [
     subtitle: "ChatGPT · Claude · Gemini",
     href: "/products?category=AI_MEMBERSHIP",
     icon: "sparkles",
-    tone: "blue",
+    tone: "mint",
   },
   {
     key: "SOFTWARE",
@@ -54,15 +55,15 @@ export const CATEGORY_CARDS = [
     subtitle: "Cursor · Notion · Adobe",
     href: "/products?category=SOFTWARE",
     icon: "layers",
-    tone: "violet",
+    tone: "olive",
   },
   {
     key: "DIGITAL",
     title: "数字商品",
-    subtitle: "礼品卡 · 激活码 · 数字权益",
+    subtitle: "API 额度 · 激活码 · 数字权益",
     href: "/products?category=DIGITAL",
     icon: "gem",
-    tone: "amber",
+    tone: "lilac",
   },
   {
     key: "REDEEM",
@@ -70,7 +71,7 @@ export const CATEGORY_CARDS = [
     subtitle: "MOLI 激活码 · 自动核销",
     href: "/redeem",
     icon: "zap",
-    tone: "cyan",
+    tone: "flame",
   },
 ] as const;
 

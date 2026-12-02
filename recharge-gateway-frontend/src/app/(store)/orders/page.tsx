@@ -77,7 +77,7 @@ function OrdersContent() {
     try {
       const [data, relayRes] = await Promise.all([
         api<MyOrdersResponse>("/api/v1/store/my/orders"),
-        api<MyRelayResponse>("/api/v1/auth/my-relay-keys").catch(() => ({ api_base: "https://api.moliply.shop", keys: [] })),
+        api<MyRelayResponse>("/api/v1/auth/my-relay-keys").catch(() => ({ api_base: "https://api.moliply.com", keys: [] })),
       ]);
       setOrders(data.items);
       setRelayKeys(relayRes.keys || []);
@@ -238,11 +238,10 @@ function OrdersContent() {
 
   return (
     <div className="relative overflow-hidden">
-      <div className="pointer-events-none absolute left-1/2 top-0 h-[380px] w-[900px] -translate-x-1/2 rounded-full bg-brand-600/[0.08] blur-[120px]" />
-      <div className="container-page relative pb-16 pt-12">
+      <div className="container-page relative pb-16 pt-28">
         <p className="eyebrow">MY ORDERS</p>
-        <h1 className="mt-3 font-display text-[36px] font-bold tracking-tight text-white sm:text-[46px]">
-          查询我的订单<span className="text-brand-400">.</span>
+        <h1 className="section-title mt-3 text-[var(--ink)]">
+          查询我的订单.
         </h1>
         <p className="mt-3 text-sm text-slate-500">
           使用下单时填写的邮箱和密码登录，管理订单、卡密与交付内容。
@@ -474,10 +473,10 @@ function OrdersContent() {
                   交付内容只对登录账户可见。请勿把订单密码告诉他人。
                 </div>
                 {relayKeys.length > 0 && (
-                  <div className="mt-4 space-y-2.5 border-t border-white/[0.06] pt-4">
+                  <div className="mt-4 space-y-2.5 border-t border-[var(--line)] pt-4">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold text-slate-200">我的 API 中转额度</span>
-                      <CopyButton value="https://api.moliply.shop" label="复制接口地址" />
+                      <span className="text-[11px] font-semibold text-[var(--ink)]">我的 API 网关额度</span>
+                      <CopyButton value="https://api.moliply.com" label="复制接口地址" />
                     </div>
                     {relayKeys.map((rk) => {
                       const pct = rk.credit_limit_usd > 0 ? Math.min(100, Math.round((rk.used_usd / rk.credit_limit_usd) * 100)) : 0;

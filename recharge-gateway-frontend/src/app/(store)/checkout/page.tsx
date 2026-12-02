@@ -31,20 +31,20 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function PaymentMark({ method }: { method: PaymentMethod }) {
   if (method === "crypto") {
     return (
-      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-amber-300 to-orange-500 text-lg font-bold text-slate-950">
+      <span className="pay-mark flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-300 to-orange-500 text-lg font-bold text-slate-950">
         ₿
       </span>
     );
   }
   if (method === "wechat") {
     return (
-      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#07C160] text-sm font-bold text-white">
+      <span className="pay-mark flex h-9 w-9 items-center justify-center rounded-xl bg-[#07C160] text-sm font-bold text-white">
         微
       </span>
     );
   }
   return (
-    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#1677FF] text-sm font-bold text-white">
+    <span className="pay-mark flex h-9 w-9 items-center justify-center rounded-xl bg-[#1677FF] text-sm font-bold text-white">
       支
     </span>
   );
@@ -254,19 +254,19 @@ function CheckoutContent() {
 
   if (!displayItems.length) {
     return (
-      <div className="container-page flex flex-col items-center py-24 text-center">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] text-slate-500">
+      <div className="container-page flex flex-col items-center py-32 text-center">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--panel)] text-[var(--ink-3)]">
           <ShoppingBag size={24} />
         </div>
-        <h1 className="mt-5 text-xl font-semibold text-slate-100">购物车还是空的</h1>
-        <p className="mt-2 text-sm text-slate-500">挑选需要的服务，支付后即可自动交付。</p>
-        <Link href="/products" className="btn-primary mt-6">去选购</Link>
+        <h1 className="mt-5 font-display text-2xl font-semibold text-[var(--ink)]">购物车还是空的</h1>
+        <p className="mt-2 text-sm text-[var(--ink-2)]">挑选需要的服务，支付后即可自动交付。</p>
+        <Link href="/products" className="btn-primary mt-6">去选购 →</Link>
       </div>
     );
   }
 
   return (
-    <div className="container-page pb-16 pt-10">
+    <div className="container-page pb-16 pt-28">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="eyebrow">SECURE CHECKOUT</p>

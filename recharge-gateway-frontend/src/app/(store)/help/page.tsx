@@ -144,7 +144,7 @@ const POLICIES = [
     id: "terms",
     title: "服务条款",
     paragraphs: [
-      "MOLIPLY（模力补给）提供正版软件订阅代付与数字商品自动交付服务。下单即表示你已阅读并同意本条款及对应商品的说明。",
+      "MOLIPLY 提供正版软件订阅代付与数字商品自动交付服务。下单即表示你已阅读并同意本条款及对应商品的说明。",
       "用户应确保在合法合规的网络环境下使用所购买的数字服务，并遵守对应服务商的使用条款。因用户自身违规使用导致的账号限制、封禁或权益损失，由用户自行承担。",
       "商品价格、权益与交付时效以商品页展示为准。数字商品具有可复制性，除质量问题外，交付后不支持无理由退款。",
     ],
@@ -221,18 +221,13 @@ export default function HelpPage() {
 
   return (
     <div className="relative">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[520px] overflow-hidden">
-        <div className="absolute left-1/2 top-[-80px] h-[440px] w-[1000px] -translate-x-1/2 rounded-full bg-brand-600/[0.13] blur-[120px]" />
-        <div className="grid-lines absolute inset-0 opacity-30" />
-      </div>
-
-      <div className="container-page relative pb-16 pt-14">
+      <div className="container-page relative pb-16 pt-28">
         <div className="mx-auto max-w-2xl text-center">
           <p className="eyebrow justify-center">MOLIPLY SUPPORT CENTER</p>
-          <h1 className="mt-4 font-display text-[36px] font-bold tracking-tight text-white sm:text-[48px]">
+          <h1 className="section-title mt-4 text-[var(--ink)]">
             有什么可以帮你？
           </h1>
-          <p className="mt-4 text-sm text-slate-500">订单、交付、核销、售后 — 快速找到需要的答案。</p>
+          <p className="mt-4 text-sm text-[var(--ink-2)]">订单、交付、核销、售后 — 快速找到需要的答案。</p>
           <div className="relative mx-auto mt-7 max-w-xl">
             <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
             <input
@@ -364,11 +359,10 @@ export default function HelpPage() {
           </div>
 
           <aside className="space-y-4">
-            <div id="contact" className="relative scroll-mt-28 overflow-hidden rounded-2xl border border-brand-400/20 bg-gradient-to-br from-[#0c1d3c] to-[#08111f] p-6">
-              <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-brand-500/20 blur-3xl" />
-              <MessageCircle size={26} className="relative text-brand-300" />
-              <h2 className="relative mt-4 text-lg font-semibold text-white">没有找到答案？</h2>
-              <p className="relative mt-2 text-[11px] leading-6 text-slate-500">
+            <div id="contact" className="tone-mint relative scroll-mt-28 overflow-hidden rounded-[26px] p-6">
+              <MessageCircle size={26} className="relative text-[#0284C7]" />
+              <h2 className="relative mt-4 font-display text-2xl font-semibold text-[#062338]">没有找到答案？</h2>
+              <p className="relative mt-2 text-xs leading-6 text-[#062338]/75">
                 联系 MOLIPLY 客服，我们将协助处理订单问题。客服在线时间：{supportHours}。
               </p>
               <button type="button" onClick={() => setContactOpen(true)} className="btn-primary relative mt-5 w-full">

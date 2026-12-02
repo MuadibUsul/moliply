@@ -66,7 +66,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/admin/channels": "渠道状态",
   "/admin/channels/supplier": "上游渠道",
   "/admin/claude": "Claude 高权重号池与自动交付",
-  "/admin/relay": "API 中转站（api.moliply.shop）",
+  "/admin/relay": "API 统一网关（moliply.com）",
   "/cce/ui": "Claude 账号",
   "/admin/settings": "系统设置",
 };
@@ -138,7 +138,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const sidebar = (
     <div className="flex h-full flex-col">
       <div className="px-5 pb-5 pt-6">
-        <BrandLogo />
+        <BrandLogo tone="light" />
         <div className="mt-6 flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2.5">
           <span className="text-[10px] uppercase tracking-[0.16em] text-slate-400">MOLIPLY WORKSPACE</span>
           <ChevronDown size={12} className="text-slate-600" />

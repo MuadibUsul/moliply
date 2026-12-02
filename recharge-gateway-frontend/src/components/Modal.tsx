@@ -34,7 +34,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-6"
+      className="fixed inset-0 z-[10010] flex items-end justify-center bg-[#041422]/55 p-0 backdrop-blur-md sm:items-center sm:p-6"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -43,17 +43,17 @@ export function Modal({
       aria-label={title || "弹窗"}
     >
       <div
-        className={`relative max-h-[92vh] w-full ${maxWidth} overflow-y-auto rounded-t-3xl border border-white/10 bg-[#0b1220] p-6 shadow-2xl sm:rounded-3xl sm:p-7`}
+        className={`relative max-h-[92vh] w-full ${maxWidth} overflow-y-auto rounded-t-[28px] border border-[var(--line)] bg-[var(--panel)] p-6 text-[var(--ink)] shadow-2xl sm:rounded-[28px] sm:p-7`}
       >
-        <div className="mb-5 flex items-start justify-between gap-4">
-          {title ? <h3 className="text-lg font-semibold text-slate-50">{title}</h3> : <span />}
+        <div className="mb-5 flex items-center justify-between gap-4">
+          {title ? <h3 className="font-display text-2xl font-semibold text-[var(--ink)]">{title}</h3> : <span />}
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-slate-400 transition hover:bg-white/5 hover:text-white"
+            className="round-btn h-8 w-8"
             aria-label="关闭"
           >
-            <X size={16} />
+            <X size={15} />
           </button>
         </div>
         {children}

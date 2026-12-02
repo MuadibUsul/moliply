@@ -15,7 +15,7 @@ export function MobileTabBar() {
   const pathname = usePathname();
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-white/[0.08] bg-[#070c16]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-2xl lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-[9992] border-t border-[var(--line)] bg-[var(--panel)]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
       aria-label="移动端快捷导航"
     >
       <div className="grid grid-cols-4">
@@ -26,11 +26,11 @@ export function MobileTabBar() {
             <Link
               key={tab.href}
               href={tab.href}
-              className={`flex flex-col items-center gap-1.5 py-3 text-[10px] ${
-                active ? "text-brand-300" : "text-slate-500"
+              className={`flex flex-col items-center gap-1 py-2.5 text-[10.5px] font-medium ${
+                active ? "text-[var(--status-good)]" : "text-[var(--ink-3)]"
               }`}
             >
-              <Icon size={19} strokeWidth={active ? 2.4 : 1.8} />
+              <Icon size={18} strokeWidth={active ? 2.3 : 1.8} />
               {tab.label}
             </Link>
           );

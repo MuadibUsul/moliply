@@ -155,31 +155,28 @@ export default function ProductDetailPage() {
   }
 
   return (
-    <div className="container-page pb-16 pt-6">
-      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
-        <Link href="/" className="hover:text-slate-300">首页</Link>
+    <div className="container-page pb-16 pt-28">
+      <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-[var(--ink-3)]">
+        <Link href="/" className="hover:text-[var(--ink)]">首页</Link>
         <span>/</span>
-        <Link href={`/products?category=${product.category}`} className="hover:text-slate-300">
+        <Link href={`/products?category=${product.category}`} className="hover:text-[var(--ink)]">
           {product.category_label}
         </Link>
         <span>/</span>
         <span>{product.brand}</span>
         <span>/</span>
-        <span className="text-slate-400">{product.name}</span>
+        <span className="text-[var(--ink)]">{product.name}</span>
       </div>
 
       <div className="mt-6 grid gap-8 lg:grid-cols-[1.02fr_0.98fr] lg:gap-12">
         {/* Visual */}
-        <div className="relative overflow-hidden rounded-3xl border border-white/[0.07] bg-gradient-to-b from-[#0a1427] to-[#060c17] p-6 sm:p-8">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(37,99,235,0.18),transparent_58%)]" />
-          <div className="relative flex min-h-[390px] flex-col items-center justify-center sm:min-h-[480px]">
-            <div className="absolute h-[300px] w-[300px] rounded-full border border-brand-400/10 sm:h-[380px] sm:w-[380px]" />
-            <div className="absolute h-[230px] w-[380px] rounded-[50%] border border-brand-400/20 sm:h-[300px] sm:w-[480px]" />
-            <div className="absolute h-[370px] w-[370px] animate-spin-slow rounded-full border border-dashed border-cyan-200/[0.08]" />
-            <div className="absolute h-56 w-56 rounded-full bg-brand-500/15 blur-3xl" />
-            <BrandTile logoKey={product.logo_key} size={180} className="relative animate-float" />
-            <h2 className="relative mt-8 font-display text-[30px] font-semibold text-white">{product.name}</h2>
-            <p className="relative mt-2 text-[10px] uppercase tracking-[0.32em] text-slate-500">
+        <div className="tone-mint relative overflow-hidden rounded-[28px] border border-[var(--line)] p-6 sm:p-8">
+          <div className="relative flex min-h-[380px] flex-col items-center justify-center sm:min-h-[460px]">
+            <div className="absolute h-[290px] w-[290px] rounded-full border border-[#062338]/10 sm:h-[360px] sm:w-[360px]" />
+            <div className="absolute h-[220px] w-[360px] rounded-[50%] border border-[#0284C7]/20 sm:h-[280px] sm:w-[440px]" />
+            <BrandTile logoKey={product.logo_key} size={172} className="relative animate-float" />
+            <h2 className="relative mt-8 font-display text-[32px] font-semibold text-[#062338]">{product.name}</h2>
+            <p className="label-mono relative mt-2 text-[#062338]/65">
               {product.brand} · {variant?.label || "DIGITAL SUPPLY"}
             </p>
           </div>
@@ -190,10 +187,10 @@ export default function ProductDetailPage() {
                 key={item.id}
                 type="button"
                 onClick={() => setVariantId(item.id)}
-                className={`flex h-8 w-8 items-center justify-center rounded-lg border text-[11px] transition ${
+                className={`flex h-8 w-8 items-center justify-center rounded-full border font-mono text-[11px] transition ${
                   variant?.id === item.id
-                    ? "border-brand-400/40 bg-brand-500/15 text-brand-200"
-                    : "border-white/10 bg-white/[0.025] text-slate-500 hover:text-slate-200"
+                    ? "keep-light border-[#062338] bg-[#062338] text-white"
+                    : "border-[#062338]/20 bg-white/60 text-[#062338]"
                 }`}
                 aria-label={`选择规格 ${item.label}`}
               >
@@ -202,10 +199,10 @@ export default function ProductDetailPage() {
             ))}
           </div>
 
-          <div className="relative mt-5 grid grid-cols-3 gap-2 text-center text-[10px] text-slate-500">
-            <span className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-2 py-2.5">24H 自动交付</span>
-            <span className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-2 py-2.5">状态可追踪</span>
-            <span className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-2 py-2.5">专业售后</span>
+          <div className="relative mt-5 grid grid-cols-3 gap-2 text-center text-[11px] font-medium text-[#062338]/75">
+            <span className="rounded-full border border-[#062338]/12 bg-white/65 px-2 py-2">24H 自动交付</span>
+            <span className="rounded-full border border-[#062338]/12 bg-white/65 px-2 py-2">状态可追踪</span>
+            <span className="rounded-full border border-[#062338]/12 bg-white/65 px-2 py-2">专业售后</span>
           </div>
         </div>
 
@@ -333,7 +330,7 @@ export default function ProductDetailPage() {
       </div>
 
       {/* Detail tabs */}
-      <div className="mt-12 overflow-hidden rounded-2xl border border-white/[0.07] bg-[#080e1a]/70">
+      <div className="surface mt-12 overflow-hidden">
         <div className="scrollbar-thin flex overflow-x-auto border-b border-white/[0.07] px-4">
           {TABS.map((item) => (
             <button

@@ -108,14 +108,13 @@ function ProductsContent() {
 
   return (
     <div className="relative overflow-hidden">
-      <div className="pointer-events-none absolute left-1/2 top-0 h-[420px] w-[1000px] -translate-x-1/2 rounded-full bg-brand-600/[0.09] blur-[120px]" />
-      <div className="container-page relative pb-16 pt-12">
+      <div className="container-page relative pb-16 pt-28">
         <div className="max-w-2xl">
           <p className="eyebrow">MOLIPLY STORE</p>
-          <h1 className="mt-3 font-display text-[36px] font-bold tracking-tight text-white sm:text-[48px]">
-            探索所有数字服务<span className="text-brand-400">.</span>
+          <h1 className="section-title mt-3 text-[var(--ink)]">
+            探索所有数字服务.
           </h1>
-          <p className="mt-4 text-sm text-slate-500">找到适合你的 AI 工具、会员订阅与数字权益。</p>
+          <p className="mt-3 text-[15px] text-[var(--ink-2)]">找到适合你的 AI 工具、会员订阅与数字权益。</p>
         </div>
 
         <div className="mt-10 grid gap-6 lg:grid-cols-[250px_1fr]">
@@ -124,22 +123,22 @@ function ProductsContent() {
             <div className="sticky top-24 space-y-4">
               <div className="surface p-4">
                 <div className="flex items-center justify-between px-2 pb-3">
-                  <span className="text-xs font-semibold text-slate-300">商品分类</span>
-                  <span className="text-[10px] text-slate-600">全部 {allCount}</span>
+                  <span className="text-xs font-semibold text-[var(--ink)]">商品分类</span>
+                  <span className="label-mono text-[10px]">全部 {allCount}</span>
                 </div>
-                <div className="grid gap-0.5">
+                <div className="grid gap-1">
                   <button
                     type="button"
                     onClick={() => selectCategory("")}
-                    className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-left text-xs transition ${
-                      !category ? "bg-brand-600 text-white" : "text-slate-400 hover:bg-white/[0.04] hover:text-slate-200"
+                    className={`flex items-center justify-between rounded-full px-3.5 py-2.5 text-left text-xs font-medium transition ${
+                      !category ? "keep-light bg-[var(--accent)] text-[var(--accent-ink)]" : "text-[var(--ink-2)] hover:bg-[var(--panel-2)]"
                     }`}
                   >
                     <span className="flex items-center gap-2.5">
                       <SlidersHorizontal size={14} />
                       全部商品
                     </span>
-                    <span className={!category ? "text-blue-100" : "text-slate-600"}>{allCount}</span>
+                    <span className={!category ? "keep-light opacity-80" : "text-[var(--ink-3)]"}>{allCount}</span>
                   </button>
                   {(data?.categories || []).map((item) => {
                     const Icon = CATEGORY_ICONS[item.key] || Sparkles;
@@ -274,8 +273,8 @@ function ProductsContent() {
               <button
                 type="button"
                 onClick={() => selectCategory("")}
-                className={`shrink-0 rounded-lg px-3 py-2 text-[11px] ${
-                  !category ? "bg-brand-600 text-white" : "border border-white/10 text-slate-400"
+                className={`shrink-0 rounded-full px-3.5 py-2 text-[11px] font-medium ${
+                  !category ? "keep-light bg-[var(--accent)] text-[var(--accent-ink)]" : "border border-[var(--line)] text-[var(--ink-2)]"
                 }`}
               >
                 全部分类
@@ -285,8 +284,8 @@ function ProductsContent() {
                   key={item.key}
                   type="button"
                   onClick={() => selectCategory(item.key)}
-                  className={`shrink-0 rounded-lg px-3 py-2 text-[11px] ${
-                    category === item.key ? "bg-brand-600 text-white" : "border border-white/10 text-slate-400"
+                  className={`shrink-0 rounded-full px-3.5 py-2 text-[11px] font-medium ${
+                    category === item.key ? "keep-light bg-[var(--accent)] text-[var(--accent-ink)]" : "border border-[var(--line)] text-[var(--ink-2)]"
                   }`}
                 >
                   {item.label}

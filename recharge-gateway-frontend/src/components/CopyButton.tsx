@@ -41,10 +41,10 @@ export function CopyButton({
     <button
       type="button"
       onClick={copy}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg border border-brand-400/25 bg-brand-500/12 text-xs font-medium text-brand-300 transition hover:bg-brand-500/20 ${compact ? "h-8 w-8" : "px-3 py-2"} ${className}`}
+      className={`menu-pill ${compact ? "h-8 w-8 px-0" : "px-3.5 py-1.5 text-xs"} ${className}`}
       aria-label={copied ? "已复制" : label}
     >
-      {copied ? <Check size={14} /> : <Copy size={14} />}
+      {copied ? <Check size={13} /> : <Copy size={13} />}
       {!compact && <span>{copied ? "已复制" : label}</span>}
     </button>
   );

@@ -274,7 +274,7 @@ function PayContent() {
 
   if (paid) {
     return (
-      <div className="container-page pb-16 pt-12">
+      <div className="container-page pb-16 pt-28">
         <div className="mx-auto max-w-3xl text-center">
           <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-emerald-400/30 bg-emerald-400/10 text-emerald-300 shadow-[0_0_60px_rgba(52,211,153,0.18)]">
             <CheckCircle2 size={36} />
@@ -431,13 +431,13 @@ function PayContent() {
   const directNetwork = intent?.network || "TRC20";
 
   return (
-    <div className="container-page pb-16 pt-12">
+    <div className="container-page pb-16 pt-28">
       <div className="text-center">
         <p className="eyebrow justify-center">PAYMENT / PENDING</p>
-        <h1 className="mt-3 font-display text-[36px] font-bold tracking-tight text-white sm:text-[46px]">
+        <h1 className="section-title mt-3 text-[var(--ink)]">
           {directCrypto ? `${directCurrency} 转账` : "扫码完成支付"}
         </h1>
-        <p className="mt-3 text-sm text-slate-500">
+        <p className="mt-3 text-sm text-[var(--ink-2)]">
           {directCrypto
             ? `请向下方 ${directNetwork} 地址转入精确金额；到账并确认后系统自动交付。`
             : "请使用微信或支付宝扫码支付，完成后系统自动更新订单状态。"}
@@ -446,16 +446,15 @@ function PayContent() {
 
       <div className="mx-auto mt-9 grid max-w-4xl gap-4 md:grid-cols-[1.1fr_0.9fr]">
         <section className="surface relative overflow-hidden p-5 sm:p-7">
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(ellipse_at_top,rgba(37,99,235,0.14),transparent)]" />
           <div className="relative">
-            <div className="mx-auto flex w-full max-w-[360px] gap-2 rounded-xl border border-white/10 bg-white/[0.025] p-1">
+            <div className="mx-auto flex w-full max-w-[360px] gap-2 rounded-full border border-[var(--line)] bg-[var(--panel-2)] p-1">
               {providers.map((item) => (
                 <button
                   key={item.key}
                   type="button"
                   onClick={() => void switchChannel(item.key)}
-                  className={`flex-1 rounded-lg px-3 py-2.5 text-[11px] transition ${
-                    channel === item.key ? "bg-brand-600 text-white shadow-glow-sm" : "text-slate-400 hover:text-slate-200"
+                  className={`flex-1 rounded-full px-3 py-2 text-xs font-medium transition ${
+                    channel === item.key ? "keep-light bg-[var(--accent)] text-[var(--accent-ink)]" : "text-[var(--ink-2)] hover:text-[var(--ink)]"
                   }`}
                 >
                   {item.label}

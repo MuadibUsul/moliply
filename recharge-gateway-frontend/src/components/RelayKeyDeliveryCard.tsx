@@ -16,62 +16,62 @@ function parseKv(payload: string): Record<string, string> {
 
 export function RelayKeyDeliveryCard({ payload }: { payload: string }) {
   const kv = parseKv(payload);
-  const apiBase = kv.API_BASE || "https://moliply.com";
+  const apiBase = kv.API_BASE || "https://api.moliply.com";
   const apiKey = kv.API_KEY || "";
   const creditUsd = kv.CREDIT_USD || "";
-  const ccCmd = kv.CLAUDE_CODE_CMD || `export ANTHROPIC_BASE_URL=${apiBase} ANTHROPIC_AUTH_TOKEN=${apiKey}`;
+  const ccCmd = kv.CLAUDE_CODE_CMD || `export ANTHROPIC_BASE_URL=${apiBase} ANTHROPIC_API_KEY=${apiKey}`;
 
   if (!apiKey) {
     return (
-      <pre className="overflow-x-auto rounded-xl border border-white/[0.06] bg-black/40 p-3 font-mono text-[11px] text-slate-200">
+      <pre className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-[var(--panel-2)] p-3 font-mono text-[11px] text-[var(--ink)]">
         {payload}
       </pre>
     );
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-cyan-400/25 bg-gradient-to-br from-cyan-500/[0.08] via-brand-500/[0.06] to-transparent p-4">
+    <div className="tone-mint space-y-3 rounded-2xl p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-300">
-            <KeyRound size={14} />
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/70 text-[#062338]">
+            <KeyRound size={15} />
           </span>
           <div>
-            <div className="text-xs font-semibold text-white">MOLIPLY API 专属中转 Key</div>
-            {creditUsd && <div className="text-[10px] text-emerald-300">初始额度 ${creditUsd} USD · 长期有效</div>}
+            <div className="text-xs font-semibold text-[#062338]">MOLIPLY API 统一网关专属 Key</div>
+            {creditUsd && <div className="font-mono text-[10.5px] text-[#0284C7]">初始额度 ${creditUsd} USD · 永不过期</div>}
           </div>
         </div>
         <a
-          href={apiBase}
+          href="https://moliply.com/workspace"
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-2.5 py-1 text-[11px] font-medium text-cyan-200 hover:bg-cyan-400/20"
+          className="menu-pill px-3 py-1.5 text-xs"
         >
-          打开 api.moliply.shop 调试
+          打开 moliply.com 控制台
           <ArrowUpRight size={12} />
         </a>
       </div>
 
-      <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-black/40 px-3 py-2">
-        <code className="truncate font-mono text-xs text-cyan-200">{apiKey}</code>
+      <div className="flex items-center justify-between gap-2 rounded-xl border border-[#062338]/12 bg-white/75 px-3 py-2">
+        <code className="truncate font-mono text-xs text-[#062338]">{apiKey}</code>
         <CopyButton value={apiKey} label="复制 Key" />
       </div>
 
-      <div className="rounded-lg border border-white/[0.06] bg-black/30 p-2.5">
+      <div className="rounded-xl border border-[#062338]/12 bg-white/65 p-3">
         <div className="mb-1.5 flex items-center justify-between">
-          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-400">
-            <Terminal size={11} className="text-brand-300" />
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#062338]/75">
+            <Terminal size={12} className="text-[#0284C7]" />
             Claude Code 一行接入命令
           </span>
           <CopyButton value={ccCmd} label="复制命令" />
         </div>
-        <code className="block overflow-x-auto whitespace-nowrap font-mono text-[11px] text-slate-200">
+        <code className="block overflow-x-auto whitespace-nowrap font-mono text-[11px] text-[#062338]">
           {ccCmd}
         </code>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-400">
-        <span>OpenAI / Cursor Base URL：<code className="text-slate-200">{apiBase}/v1</code></span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#062338]/75">
+        <span>OpenAI / Cursor Base URL：<code className="font-mono text-[#062338]">{apiBase}/v1</code></span>
         <CopyButton value={`${apiBase}/v1`} label="复制 URL" />
       </div>
     </div>

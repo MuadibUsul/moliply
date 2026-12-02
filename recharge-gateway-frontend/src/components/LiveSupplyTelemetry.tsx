@@ -17,22 +17,21 @@ type Telemetry = {
 const STATUS_STYLE: Record<Telemetry["gateway_status"], { label: string; dot: string; text: string }> = {
   NORMAL: {
     label: "正常",
-    dot: "bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.9)]",
-    text: "text-emerald-300",
+    dot: "bg-emerald-500",
+    text: "text-emerald-700",
   },
   BUSY: {
     label: "繁忙",
-    dot: "bg-amber-300 shadow-[0_0_10px_rgba(252,211,77,0.9)]",
-    text: "text-amber-300",
+    dot: "bg-amber-500",
+    text: "text-amber-700",
   },
   DEGRADED: {
     label: "波动",
-    dot: "bg-rose-400 shadow-[0_0_10px_rgba(251,113,133,0.9)]",
-    text: "text-rose-300",
+    dot: "bg-rose-500",
+    text: "text-rose-700",
   },
 };
 
-/** "3 分钟前" with a floor of "刚刚"; absolute past 1 hour. */
 function relativeTime(iso: string): string {
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) return "刚刚";
@@ -65,7 +64,6 @@ export function LiveSupplyTelemetry({ className = "" }: { className?: string }) 
     };
   }, []);
 
-  // Keep the "n minutes ago" labels honest without refetching.
   useEffect(() => {
     const timer = window.setInterval(() => setTick((value) => value + 1), 30_000);
     return () => window.clearInterval(timer);
@@ -73,19 +71,15 @@ export function LiveSupplyTelemetry({ className = "" }: { className?: string }) 
 
   if (failed && !data) {
     return (
-      <div
-        className={`flex items-center gap-2 rounded-2xl border border-white/[0.06] bg-white/[0.018] px-4 py-3 text-[11px] text-slate-500 ${className}`}
-      >
-        <WifiOff size={13} className="text-slate-600" />
+      <div className={`surface-flat flex items-center gap-2 px-5 py-3.5 text-xs text-[var(--ink-2)] ${className}`}>
+        <WifiOff size={14} className="text-[var(--ink-3)]" />
         实时状态暂时不可用，充能网关仍在正常服务
       </div>
     );
   }
 
   if (!data) {
-    return (
-      <div className={`h-[58px] animate-pulse rounded-2xl border border-white/[0.06] bg-white/[0.018] ${className}`} />
-    );
+    return <div className={`skeleton h-[54px] rounded-full ${className}`} />;
   }
 
   const style = STATUS_STYLE[data.gateway_status] ?? STATUS_STYLE.NORMAL;
@@ -93,45 +87,42 @@ export function LiveSupplyTelemetry({ className = "" }: { className?: string }) 
 
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.02] px-4 py-3 ${className}`}
+      className={`surface flex flex-wrap items-center gap-x-5 gap-y-2 rounded-full px-5 py-3 text-xs ${className}`}
       data-tick={tick}
     >
-      <div className="pointer-events-none absolute inset-y-0 left-0 w-24 bg-[radial-gradient(ellipse_at_left,rgba(37,99,235,0.16),transparent_72%)]" />
-      <div className="relative flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px]">
-        <span className="inline-flex items-center gap-2">
-          <Radar size={13} className="text-brand-300" />
-          <span className="text-slate-400">充能网关状态</span>
-          <span className={`inline-flex items-center gap-1.5 font-medium ${style.text}`}>
-            <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
-            {style.label} ({data.uptime_percent.toFixed(1)}%)
+      <span className="inline-flex items-center gap-2">
+        <Radar size={14} className="text-[var(--status-good)]" />
+        <span className="text-[var(--ink-2)]">充能网关状态</span>
+        <span className={`inline-flex items-center gap-1.5 font-mono font-medium ${style.text}`}>
+          <span className={`h-2 w-2 rounded-full ${style.dot}`} />
+          {style.label} ({data.uptime_percent.toFixed(1)}%)
+        </span>
+      </span>
+
+      <span className="hidden h-3.5 w-px bg-[var(--line)] sm:block" />
+
+      <span className="inline-flex items-center gap-1.5 text-[var(--ink-2)]">
+        <Gauge size={14} className="text-[var(--ink-3)]" />
+        近 {data.window_hours}h 平均充能耗时：
+        <strong className="font-mono text-[var(--ink)]">{data.avg_seconds}s</strong>
+      </span>
+
+      <span className="hidden h-3.5 w-px bg-[var(--line)] sm:block" />
+
+      <span className="inline-flex items-center gap-1.5 text-[var(--ink-2)]">
+        <Activity size={14} className="text-[var(--ink-3)]" />
+        近 {data.window_hours}h 成功
+        <strong className="font-mono text-[var(--ink)]">{data.succeeded_in_window}</strong> 单
+      </span>
+
+      {latest && (
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-[var(--ink-3)]">
+          <CheckCircle2 size={13} className="shrink-0 text-[var(--status-good)]" />
+          <span className="truncate">
+            {relativeTime(latest.at)} {latest.email} 完成{latest.sku_label ? ` ${latest.sku_label}` : ""} 自动充能
           </span>
         </span>
-
-        <span className="hidden h-3 w-px bg-white/10 sm:block" />
-
-        <span className="inline-flex items-center gap-2 text-slate-400">
-          <Gauge size={13} className="text-slate-600" />
-          近 {data.window_hours}h 平均充能耗时：
-          <span className="font-medium text-slate-200">{data.avg_seconds} 秒</span>
-        </span>
-
-        <span className="hidden h-3 w-px bg-white/10 sm:block" />
-
-        <span className="inline-flex items-center gap-2 text-slate-400">
-          <Activity size={13} className="text-slate-600" />
-          近 {data.window_hours}h 成功
-          <span className="font-medium text-slate-200">{data.succeeded_in_window}</span> 单
-        </span>
-
-        {latest && (
-          <span className="inline-flex min-w-0 items-center gap-1.5 text-slate-600">
-            <CheckCircle2 size={12} className="shrink-0 text-emerald-400/70" />
-            <span className="truncate">
-              {relativeTime(latest.at)} {latest.email} 完成{latest.sku_label ? ` ${latest.sku_label}` : ""} 自动充能
-            </span>
-          </span>
-        )}
-      </div>
+      )}
     </div>
   );
 }

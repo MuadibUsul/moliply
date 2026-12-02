@@ -61,8 +61,8 @@ export default function AdminLoginPage() {
 
       <div className="relative mx-auto grid min-h-screen max-w-[1200px] gap-10 px-5 py-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:px-8">
         <div className="hidden lg:block">
-          <BrandLogo />
-          <p className="eyebrow mt-14">MOLIPLY WORKSPACE</p>
+          <BrandLogo tone="light" />
+          <p className="eyebrow mt-14 text-sky-300">MOLIPLY WORKSPACE</p>
           <h1 className="mt-4 font-display text-[44px] font-bold leading-tight tracking-tight text-white">
             运营管理后台
           </h1>
@@ -99,11 +99,11 @@ export default function AdminLoginPage() {
 
         <div className="mx-auto w-full max-w-[420px]">
           <div className="mb-8 flex items-center justify-between lg:hidden">
-            <BrandLogo />
-            <Link href="/" className="text-[10px] text-slate-500">返回商城</Link>
+            <BrandLogo tone="light" />
+            <Link href="/" className="text-[10px] text-slate-400">返回商城</Link>
           </div>
 
-          <form onSubmit={submit} className="surface relative p-6 sm:p-8">
+          <form onSubmit={submit} className="admin-card relative p-6 sm:p-8">
             <div className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-brand-300/50 to-transparent" />
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-brand-600 to-cyan-500 text-white shadow-glow-sm">
               <ShieldCheck size={20} />
@@ -187,7 +187,7 @@ export default function AdminLoginPage() {
               <ArrowLeft size={12} />
               返回商城
             </Link>
-            <span className="text-[9px] text-slate-700">MOLIPLY 模力补给 · Admin</span>
+            <span className="text-[9px] text-slate-600">MOLIPLY · Admin</span>
           </div>
         </div>
       </div>

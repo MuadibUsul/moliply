@@ -42,15 +42,15 @@ export default function PublicStatusPage() {
   const allGood = data?.overall === "operational";
 
   return (
-    <div className="container-page pb-20 pt-12">
+    <div className="container-page pb-20 pt-28">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="eyebrow">SYSTEM STATUS</p>
-          <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
-            平台实时运行状态<span className="text-brand-400">.</span>
+          <h1 className="section-title mt-2 text-[var(--ink)]">
+            平台实时运行状态.
           </h1>
-          <p className="mt-2 text-sm text-slate-400">
-            实时监测商城交易、AI 中转站（api.moliply.shop）、CCE Claude 号池与自动履约集群。
+          <p className="mt-2 text-sm text-[var(--ink-2)]">
+            实时监测商城交易、MOLIPLY API 统一网关（moliply.com）、CCE Claude 号池与自动履约集群。
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -58,8 +58,8 @@ export default function PublicStatusPage() {
             <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
             刷新状态
           </button>
-          <a href="https://api.moliply.shop" target="_blank" rel="noreferrer" className="btn-soft py-2 text-xs">
-            打开 API 中转站
+          <a href="https://moliply.com" target="_blank" rel="noreferrer" className="btn-soft py-2 text-xs">
+            打开 API 网关
             <ArrowUpRight size={13} />
           </a>
         </div>
