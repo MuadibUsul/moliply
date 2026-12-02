@@ -195,6 +195,8 @@ export default function AdminSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [smsProbing, setSmsProbing] = useState(false);
+  const [smsProbeResult, setSmsProbeResult] = useState<{ ok: boolean; detail: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [savedToast, setSavedToast] = useState(false);
   const [testResult, setTestResult] = useState<string | null>(null);
@@ -484,7 +486,33 @@ export default function AdminSettingsPage() {
       (text("github_oauth_client_id") && data.secret_configured.github_oauth_client_secret),
   );
   const smtpReady = Boolean(text("smtp_host") && text("smtp_user") && data.secret_configured.smtp_password);
-  const smsReady = Boolean(data.secret_configured.smspool_api_key || data.secret_configured.fivesim_api_key);
+  const smsReady = Boolean(
+    data.sms_ready ||
+      data.secret_configured.herosms_api_key ||
+      data.secret_configured.smspool_api_key ||
+      data.secret_configured.fivesim_api_key,
+  );
+
+  async function probeHeroSms() {
+    setSmsProbing(true);
+    setSmsProbeResult(null);
+    try {
+      const res = await api<{
+        herosms: { ok: boolean; detail: string; balance: number | null };
+      }>("/api/v1/admin/sms/probe", {
+        method: "POST",
+        body: {
+          herosms_api_key: secrets.herosms_api_key || "",
+          herosms_api_base: text("herosms_api_base"),
+        },
+      });
+      setSmsProbeResult({ ok: res.herosms.ok, detail: res.herosms.detail });
+    } catch (err) {
+      setSmsProbeResult({ ok: false, detail: handleAdminError(err) });
+    } finally {
+      setSmsProbing(false);
+    }
+  }
 
   const showPillar = (key: PillarKey) => isFiltering || pillar === key;
 
@@ -1321,11 +1349,11 @@ export default function AdminSettingsPage() {
                 </AccordionCard>
               )}
 
-              {matches("sms 接码 smspool 5sim 验证码 non-voip") && (
+              {matches("sms 接码 herosms hero-sms smspool 5sim 验证码 non-voip handler_api") && (
                 <AccordionCard
                   icon={Smartphone}
-                  title="SMS 自助接码渠道（SMSPool / 5sim）"
-                  subtitle="用于接码类激活码核销，支持双平台按权重自动故障转移"
+                  title="SMS 自助接码渠道（Hero-SMS / SMSPool / 5sim）"
+                  subtitle="用于接码类激活码核销与 Claude 注册号池，支持多平台按权重自动故障转移与超时无码自动退款"
                   status={
                     <StatusPill
                       tone={smsReady ? "good" : "off"}
@@ -1335,28 +1363,125 @@ export default function AdminSettingsPage() {
                   open={isFiltering || openCards.sms}
                   onToggle={() => toggleCard("sms")}
                 >
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    {secretField("smspool_api_key", "SMSPool API Key", data.secret_configured.smspool_api_key)}
-                    {secretField("fivesim_api_key", "5sim Bearer Token", data.secret_configured.fivesim_api_key)}
-                    <Field label="默认首选上游" dirty={isDirtyKey("sms_default_provider")}>
-                      <select
-                        value={text("sms_default_provider")}
-                        onChange={(e) => setValue("sms_default_provider", e.target.value)}
-                        className="admin-input w-full"
-                      >
-                        <option value="">按权重自动分配</option>
-                        <option value="smspool">优先 SMSPool</option>
-                        <option value="fivesim">优先 5sim</option>
-                      </select>
-                    </Field>
-                    <Field label="接码等待窗口（秒）" dirty={isDirtyKey("sms_receive_window_seconds")}>
-                      <input
-                        type="number"
-                        value={text("sms_receive_window_seconds", "120")}
-                        onChange={(e) => setValue("sms_receive_window_seconds", e.target.value)}
-                        className="admin-input w-full"
-                      />
-                    </Field>
+                  <div className="space-y-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="sm:col-span-2">
+                        <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+                          <div>
+                            {secretField(
+                              "herosms_api_key",
+                              "Hero-SMS API Key (hero-sms.com)",
+                              data.secret_configured.herosms_api_key,
+                              "来自 hero-sms.com 个人资料页的 API Key，默认走美国物理卡池 (Country 187)",
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={probeHeroSms}
+                            disabled={smsProbing}
+                            className="inline-flex h-[40px] items-center justify-center gap-1.5 rounded-xl border border-sky-400/30 bg-sky-400/10 px-3.5 text-xs font-medium text-sky-200 transition hover:bg-sky-400/20 disabled:opacity-50"
+                          >
+                            {smsProbing ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+                            检测 Hero-SMS 余额
+                          </button>
+                        </div>
+                        {smsProbeResult && (
+                          <p
+                            className={`mt-2 rounded-lg border px-3 py-1.5 text-xs ${
+                              smsProbeResult.ok
+                                ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200"
+                                : "border-rose-400/30 bg-rose-400/10 text-rose-200"
+                            }`}
+                          >
+                            {smsProbeResult.detail}
+                          </p>
+                        )}
+                      </div>
+
+                      {secretField("smspool_api_key", "SMSPool API Key（备用）", data.secret_configured.smspool_api_key)}
+                      {secretField("fivesim_api_key", "5sim Bearer Token（备用）", data.secret_configured.fivesim_api_key)}
+
+                      <Field label="默认首选上游" dirty={isDirtyKey("sms_default_provider")}>
+                        <select
+                          value={text("sms_default_provider")}
+                          onChange={(e) => setValue("sms_default_provider", e.target.value)}
+                          className="admin-input w-full"
+                        >
+                          <option value="">按权重自动分配</option>
+                          <option value="herosms">优先 Hero-SMS (hero-sms.com)</option>
+                          <option value="smspool">优先 SMSPool</option>
+                          <option value="fivesim">优先 5sim</option>
+                        </select>
+                      </Field>
+                      <Field label="接码等待窗口（秒）" dirty={isDirtyKey("sms_receive_window_seconds")}>
+                        <input
+                          type="number"
+                          value={text("sms_receive_window_seconds", "120")}
+                          onChange={(e) => setValue("sms_receive_window_seconds", e.target.value)}
+                          className="admin-input w-full"
+                        />
+                      </Field>
+                    </div>
+
+                    <details className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
+                      <summary className="cursor-pointer select-none text-xs font-medium text-slate-400 hover:text-slate-200">
+                        高级选项（Hero-SMS 单次最高限价 / 自定义网关地址 / 多通道分流权重）
+                      </summary>
+                      <div className="mt-3 grid gap-4 sm:grid-cols-3">
+                        <Field
+                          label="Hero-SMS 最高单价上限 (USD)"
+                          hint="0 表示不限价；大于 0 时透传 maxPrice 防高价号扣费"
+                          dirty={isDirtyKey("herosms_max_price")}
+                        >
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={text("herosms_max_price", "0")}
+                            onChange={(e) => setValue("herosms_max_price", e.target.value)}
+                            className="admin-input w-full"
+                          />
+                        </Field>
+                        <Field label="换号最短冷却（秒）" dirty={isDirtyKey("sms_cancel_min_seconds")}>
+                          <input
+                            type="number"
+                            value={text("sms_cancel_min_seconds", "45")}
+                            onChange={(e) => setValue("sms_cancel_min_seconds", e.target.value)}
+                            className="admin-input w-full"
+                          />
+                        </Field>
+                        <Field label="Hero-SMS 权重" hint="0 为停用该通道" dirty={isDirtyKey("sms_weight_herosms")}>
+                          <input
+                            type="number"
+                            value={text("sms_weight_herosms", "50")}
+                            onChange={(e) => setValue("sms_weight_herosms", e.target.value)}
+                            className="admin-input w-full"
+                          />
+                        </Field>
+                        <Field label="SMSPool 权重" dirty={isDirtyKey("sms_weight_smspool")}>
+                          <input
+                            type="number"
+                            value={text("sms_weight_smspool", "50")}
+                            onChange={(e) => setValue("sms_weight_smspool", e.target.value)}
+                            className="admin-input w-full"
+                          />
+                        </Field>
+                        <Field label="5sim 权重" dirty={isDirtyKey("sms_weight_fivesim")}>
+                          <input
+                            type="number"
+                            value={text("sms_weight_fivesim", "50")}
+                            onChange={(e) => setValue("sms_weight_fivesim", e.target.value)}
+                            className="admin-input w-full"
+                          />
+                        </Field>
+                        <Field label="Hero-SMS 接口地址" dirty={isDirtyKey("herosms_api_base")}>
+                          <input
+                            value={text("herosms_api_base", "https://hero-sms.com/stubs/handler_api.php")}
+                            onChange={(e) => setValue("herosms_api_base", e.target.value)}
+                            className="admin-input w-full font-mono text-xs"
+                          />
+                        </Field>
+                      </div>
+                    </details>
                   </div>
                 </AccordionCard>
               )}

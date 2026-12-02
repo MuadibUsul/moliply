@@ -2201,3 +2201,46 @@ def admin_alerts_test(admin: dict = Depends(require_admin)) -> dict:
         dedup_key=None,
         metadata={"actor": admin.get("sub", "admin")},
     )
+
+
+@protected.post("/sms/probe")
+def admin_sms_probe(
+    payload: dict | None = None,
+    admin: dict = Depends(require_admin),
+) -> dict:
+    """Test Hero-SMS connectivity/balance and report configured SMS provider routing."""
+    from app.services.sms import providers as sms_providers
+
+    _ = admin
+    body = payload or {}
+    override_key = str(body.get("herosms_api_key") or "").strip()
+    override_base = str(body.get("herosms_api_base") or "").strip()
+
+    hero = sms_providers.HeroSMSProvider()
+    if override_key:
+        hero.api_key = override_key
+    if override_base:
+        hero.endpoint = override_base
+
+    hero_result: dict = {
+        "provider": "herosms",
+        "configured": hero.configured(),
+        "endpoint": hero.endpoint,
+        "ok": False,
+        "balance": None,
+        "detail": "尚未填写 Hero-SMS API Key",
+    }
+    if hero.configured():
+        try:
+            bal = hero.get_balance()
+            hero_result["ok"] = True
+            hero_result["balance"] = round(bal, 4)
+            hero_result["detail"] = f"Hero-SMS 连通正常 · 当前账户余额 ${bal:.4f}"
+        except sms_providers.SmsProviderError as exc:
+            hero_result["detail"] = f"{exc.message} ({exc.code})"
+
+    return {
+        "herosms": hero_result,
+        "available_providers": sms_providers.available_providers(),
+        "default_provider": runtime_settings.get("sms_default_provider", ""),
+    }

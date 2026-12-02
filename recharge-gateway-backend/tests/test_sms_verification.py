@@ -385,3 +385,203 @@ def test_celery_worker_registers_the_sms_sweep():
     import app.tasks.celery_worker as worker
 
     assert "app.tasks.celery_worker.sweep_sms_tasks_task" in worker.celery_app.tasks
+
+
+# ---------------------------------------------------------------------------
+# Hero-SMS (https://hero-sms.com/stubs/handler_api.php) driver tests
+# ---------------------------------------------------------------------------
+
+
+def test_herosms_lease_poll_cancel_and_balance(monkeypatch):
+    import httpx
+    from app.services import runtime_settings as runtime
+
+    captured_calls: list[dict] = []
+    scripted_responses = [
+        # 1) lease_number (V2 JSON)
+        httpx.Response(
+            200,
+            json={
+                "activationId": "90817263",
+                "phoneNumber": "14155550199",
+                "activationCost": 0.42,
+            },
+        ),
+        # 2) poll_code (waiting)
+        httpx.Response(200, text="STATUS_WAIT_CODE"),
+        # 3) poll_code (code arrived with colons in body)
+        httpx.Response(200, text="STATUS_OK:Your Claude code: 639104"),
+        # 4) cancel (setStatus=8)
+        httpx.Response(200, text="ACCESS_CANCEL"),
+        # 5) get_balance
+        httpx.Response(200, text="ACCESS_BALANCE:28.75"),
+    ]
+
+    class DummyClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def get(self, url, params=None):
+            captured_calls.append({"url": url, "params": dict(params or {})})
+            return scripted_responses.pop(0)
+
+    monkeypatch.setattr(httpx, "Client", DummyClient)
+    monkeypatch.setattr(
+        runtime,
+        "get",
+        lambda k, default="": {
+            "herosms_api_key": "hero_test_secret_key",
+            "herosms_api_base": "https://hero-sms.com/stubs/handler_api.php",
+        }.get(k, default),
+    )
+    monkeypatch.setattr(runtime, "get_float", lambda k, default=0.0: 1.25 if k == "herosms_max_price" else default)
+
+    from app.services.sms import service as sms_svc
+
+    hero = providers.HeroSMSProvider()
+    assert hero.configured() is True
+
+    leased = hero.lease_number(sms_svc._service_for("herosms", "claude"), "US")
+    assert leased.provider == "herosms"
+    assert leased.upstream_order_id == "90817263"
+    assert leased.phone_number == "+14155550199"
+    assert captured_calls[0]["params"] == {
+        "api_key": "hero_test_secret_key",
+        "action": "getNumberV2",
+        "service": "acz",
+        "country": "187",
+        "maxPrice": "1.25",
+    }
+
+    waiting = hero.poll_code(leased)
+    assert waiting.arrived is False
+
+    arrived = hero.poll_code(leased)
+    assert arrived.arrived is True
+    assert arrived.code == "639104"
+    assert "639104" in arrived.text
+
+    assert hero.cancel(leased) is True
+    assert captured_calls[3]["params"]["action"] == "setStatus"
+    assert captured_calls[3]["params"]["status"] == "8"
+    assert captured_calls[3]["params"]["id"] == "90817263"
+
+    assert hero.get_balance() == pytest.approx(28.75)
+
+
+def test_herosms_plain_text_lease_and_error_translation(monkeypatch):
+    import httpx
+    from app.services import runtime_settings as runtime
+
+    responses = [
+        httpx.Response(200, text="ACCESS_NUMBER:771122:447700900123"),
+        httpx.Response(200, text="NO_NUMBERS"),
+        httpx.Response(401, json={"title": "BAD_KEY", "details": "Unauthorized"}),
+    ]
+
+    class DummyClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def get(self, _url, params=None):
+            _ = params
+            return responses.pop(0)
+
+    monkeypatch.setattr(httpx, "Client", DummyClient)
+    monkeypatch.setattr(
+        runtime,
+        "get",
+        lambda k, default="": "hero_key" if k == "herosms_api_key" else default,
+    )
+    monkeypatch.setattr(runtime, "get_float", lambda _k, default=0.0: default)
+
+    from app.services.sms import service as sms_svc
+
+    hero = providers.HeroSMSProvider()
+    uk_lease = hero.lease_number(sms_svc._service_for("herosms", "chatgpt"), "GB")
+    assert uk_lease.upstream_order_id == "771122"
+    assert uk_lease.phone_number == "+447700900123"
+
+    with pytest.raises(providers.NoNumbersAvailable):
+        hero.lease_number("dr", "PH")
+
+    with pytest.raises(providers.SmsProviderError) as exc:
+        hero.get_balance()
+    assert exc.value.code == "SMS_BAD_KEY"
+
+
+def test_admin_sms_probe_endpoint_reports_herosms_balance(client, monkeypatch):
+    from app.security import create_admin_token
+
+    monkeypatch.setattr(providers.HeroSMSProvider, "get_balance", lambda _self: 19.85)
+    token, _ = create_admin_token("admin")
+
+    resp = client.post(
+        "/api/v1/admin/sms/probe",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"herosms_api_key": "probe_key_123"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["herosms"]["ok"] is True
+    assert body["herosms"]["balance"] == 19.85
+    assert "19.8500" in body["herosms"]["detail"]
+
+
+def test_cce_sms_client_supports_herosms_flow(monkeypatch):
+    import asyncio
+    import httpx
+    from cce_console.core import sms_client
+
+    calls: list[dict] = []
+    queue = [
+        httpx.Response(200, text="ACCESS_NUMBER:550011:14158889900"),
+        httpx.Response(200, text="STATUS_OK:Your code is 812736"),
+        httpx.Response(200, text="ACCESS_CANCEL"),
+    ]
+
+    class DummyAsyncClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def get(self, url, params=None, **_kw):
+            calls.append({"url": url, "params": dict(params or {})})
+            return queue.pop(0)
+
+    monkeypatch.setattr(httpx, "AsyncClient", DummyAsyncClient)
+    monkeypatch.setenv("HEROSMS_API_KEY", "cce_hero_key")
+
+    async def _run():
+        assert sms_client.sms_configured() is True
+        leased = await sms_client.lease_us_number("claude")
+        assert leased is not None
+        assert leased.provider == "herosms"
+        assert leased.order_id == "550011"
+        assert leased.phone == "4158889900"
+        code = await sms_client.poll_sms_code(leased, timeout_seconds=5, interval=0.01)
+        assert code == "812736"
+        await sms_client.cancel_lease(leased)
+
+    asyncio.run(_run())
+    assert calls[0]["params"]["service"] == "acz"
+    assert calls[0]["params"]["country"] == "187"
+    assert calls[2]["params"]["action"] == "setStatus"
+    assert calls[2]["params"]["status"] == 8

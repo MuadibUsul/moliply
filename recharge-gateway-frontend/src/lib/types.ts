@@ -420,6 +420,7 @@ export type AdminSettings = {
   upstream_ready: boolean;
   support_ready: boolean;
   feishu_ready: boolean;
+  sms_ready?: boolean;
   callbacks: { alipay: string; wechat: string; stripe?: string; nowpayments: string };
   feishu_event_options: FeishuEventOption[];
   recent_notifications: NotificationLogItem[];

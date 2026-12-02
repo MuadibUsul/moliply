@@ -44,6 +44,21 @@ logger = logging.getLogger(__name__)
 # Anything not listed falls back to the raw key, which both suppliers accept
 # for their long tail.
 SERVICE_ALIASES = {
+    "herosms": {
+        "claude": "acz",
+        "anthropic": "acz",
+        "chatgpt": "dr",
+        "openai": "dr",
+        "cursor": "dr",
+        "google": "go",
+        "gemini": "anj",
+        "apple": "wx",
+        "telegram": "tg",
+        "whatsapp": "wa",
+        "discord": "ds",
+        "twitter": "tw",
+        "microsoft": "mm",
+    },
     "smspool": {
         "claude": "claudeai",
         "chatgpt": "openai",

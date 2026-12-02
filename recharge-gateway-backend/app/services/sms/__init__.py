@@ -10,6 +10,7 @@ from __future__ import annotations
 from app.services.sms.providers import (
     BaseSMSProvider,
     FiveSimProvider,
+    HeroSMSProvider,
     LeasedNumber,
     NoNumbersAvailable,
     ReceivedSms,
@@ -37,6 +38,7 @@ __all__ = [
     "BaseSMSProvider",
     "COUNTRY_LABELS",
     "FiveSimProvider",
+    "HeroSMSProvider",
     "LeasedNumber",
     "NoNumbersAvailable",
     "ReceivedSms",

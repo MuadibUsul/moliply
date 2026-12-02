@@ -273,9 +273,13 @@ class Settings(BaseSettings):
     sms_receive_window_seconds: int = 120
     sms_cancel_min_seconds: int = 45
     sms_default_provider: str = ""
+    herosms_api_key: str = ""
+    herosms_api_base: str = "https://hero-sms.com/stubs/handler_api.php"
+    herosms_max_price: float = 0.0
     smspool_api_key: str = ""
     fivesim_api_key: str = ""
     # Split of traffic between suppliers; 0 disables a driver entirely.
+    sms_weight_herosms: int = 50
     sms_weight_smspool: int = 50
     sms_weight_fivesim: int = 50
 

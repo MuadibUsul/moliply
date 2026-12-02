@@ -99,7 +99,7 @@ const QUICK_COMMANDS = [
   { label: "收款工作台（微信 / 支付宝 / Stripe / USDT）", tag: "设置", href: "/admin/settings?tab=payment" },
   { label: "订单超时、缺货策略与防刷风控", tag: "设置", href: "/admin/settings?tab=risk" },
   { label: "客服微信号、飞书机器人与快捷登录", tag: "设置", href: "/admin/settings?tab=notify" },
-  { label: "自营 VCC 与 SMS 接码引擎参数", tag: "设置", href: "/admin/settings?tab=fulfillment" },
+  { label: "自营 VCC 与 Hero-SMS 接码引擎参数", tag: "设置", href: "/admin/settings?tab=fulfillment&q=sms" },
   { label: "查看所有订单 / 售后退款吊销", tag: "订单", href: "/admin/orders" },
   { label: "商品上下架与批量导入成品号", tag: "商品", href: "/admin/products" },
   { label: "生成或导出 MOLI 激活码", tag: "履约", href: "/admin/codes" },

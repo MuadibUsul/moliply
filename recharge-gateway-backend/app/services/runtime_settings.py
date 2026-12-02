@@ -42,6 +42,7 @@ SECRET_KEYS = {
     "alert_webhook_url",
     "google_oauth_client_secret",
     "github_oauth_client_secret",
+    "herosms_api_key",
     "smspool_api_key",
     "fivesim_api_key",
     "proxy_url",
@@ -88,6 +89,7 @@ INT_KEYS = {
     "vcc_card_retry_limit",
     "sms_receive_window_seconds",
     "sms_cancel_min_seconds",
+    "sms_weight_herosms",
     "sms_weight_smspool",
     "sms_weight_fivesim",
     "large_order_window_hours",
@@ -124,6 +126,7 @@ FLOAT_KEYS = {
     "us_pro_500_amount_usd",
     "us_plus_cost_usd",
     "large_order_threshold_cny",
+    "herosms_max_price",
 }
 
 ENV_DEFAULTS = {
@@ -224,6 +227,9 @@ ENV_DEFAULTS = {
     "sms_receive_window_seconds": lambda: settings.sms_receive_window_seconds,
     "sms_cancel_min_seconds": lambda: settings.sms_cancel_min_seconds,
     "sms_default_provider": lambda: settings.sms_default_provider,
+    "herosms_api_base": lambda: settings.herosms_api_base,
+    "herosms_max_price": lambda: settings.herosms_max_price,
+    "sms_weight_herosms": lambda: settings.sms_weight_herosms,
     "sms_weight_smspool": lambda: settings.sms_weight_smspool,
     "sms_weight_fivesim": lambda: settings.sms_weight_fivesim,
     "rdvcc_imap_host": lambda: settings.rdvcc_imap_host,
@@ -273,6 +279,7 @@ SECRET_ENV_DEFAULTS = {
     "alert_webhook_url": lambda: __import__("os").environ.get("ALERT_WEBHOOK_URL", ""),
     "google_oauth_client_secret": lambda: __import__("os").environ.get("GOOGLE_OAUTH_CLIENT_SECRET", ""),
     "github_oauth_client_secret": lambda: __import__("os").environ.get("GITHUB_OAUTH_CLIENT_SECRET", ""),
+    "herosms_api_key": lambda: settings.herosms_api_key,
     "smspool_api_key": lambda: settings.smspool_api_key,
     "fivesim_api_key": lambda: settings.fivesim_api_key,
     "proxy_url": lambda: settings.proxy_url,
@@ -287,6 +294,7 @@ _ENUM_VALUES = {
     "crypto_provider": {"nowpayments", "usdt_trc20", "mock"},
     "upstream_mode": {"mock", "http"},
     "routing_policy": {"HYBRID_SELF_FIRST", "SELF_VCC_ONLY", "UPSTREAM_ONLY"},
+    "sms_default_provider": {"", "herosms", "smspool", "fivesim"},
 }
 
 _cache: dict[str, str] | None = None
@@ -509,4 +517,7 @@ def public_settings() -> dict:
         ),
         "support_ready": bool(data.get("support_wechat") and data.get("support_wechat") != "MOLIPLY-SUPPORT"),
         "feishu_ready": bool(data.get("feishu_webhook_url")),
+        "sms_ready": bool(
+            data.get("herosms_api_key") or data.get("smspool_api_key") or data.get("fivesim_api_key")
+        ),
     }
