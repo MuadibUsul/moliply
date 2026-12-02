@@ -247,6 +247,7 @@ export type AdminStats = {
   tasks_success: number;
   tasks_failed: number;
   manual_review: number;
+  stock_pending_orders?: number;
 };
 
 export type AdminOverview = {
@@ -414,11 +415,12 @@ export type AdminSettings = {
   values: Record<string, string | number | boolean>;
   secret_configured: Record<string, boolean>;
   payment_ready: boolean;
+  stripe_ready?: boolean;
   crypto_ready: boolean;
   upstream_ready: boolean;
   support_ready: boolean;
   feishu_ready: boolean;
-  callbacks: { alipay: string; wechat: string; nowpayments: string };
+  callbacks: { alipay: string; wechat: string; stripe?: string; nowpayments: string };
   feishu_event_options: FeishuEventOption[];
   recent_notifications: NotificationLogItem[];
 };

@@ -1638,9 +1638,24 @@ def refund_and_revoke_order(
                 except Exception:  # noqa: BLE001
                     logger.warning("Failed to revoke CCE key for order %s", order.order_no, exc_info=False)
 
+    import os
+    import httpx
     from app.relay import accounting as relay_accounting
 
     revoked_relay_keys = relay_accounting.revoke_keys_by_order(db, order.order_no)
+    remote_base = (os.environ.get("RELAY_BASE_URL") or "").strip().rstrip("/")
+    remote_secret = (os.environ.get("RELAY_INTERNAL_SECRET") or "").strip()
+    if remote_base and remote_secret:
+        try:
+            resp = httpx.post(
+                f"{remote_base}/internal/keys/revoke-by-order/{order.order_no}",
+                headers={"X-Relay-Internal-Secret": remote_secret},
+                timeout=8.0,
+            )
+            if resp.status_code < 300:
+                revoked_relay_keys += int(resp.json().get("revoked_count") or 0)
+        except Exception:  # noqa: BLE001
+            logger.warning("Failed to revoke remote moliply.com key for order %s", order.order_no)
 
     order.status = OrderStatus.REFUNDED
     order.stock_pending = False

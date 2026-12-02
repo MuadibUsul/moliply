@@ -91,9 +91,10 @@ def live_telemetry(request: Request, db: Session = Depends(get_db)) -> dict:
 @limiter.limit(settings.lookup_rate_limit)
 def public_system_status(request: Request, db: Session = Depends(get_db)) -> dict:
     """Public real-time platform status for https://moliply.shop/status."""
-    from datetime import timedelta
+    import os
+    import httpx
     from sqlalchemy import text
-    from app.models import RelayChannel, RelayUsageLog, utcnow
+    from app.models import utcnow
     from app.services import locks
 
     db_ok = True
@@ -110,16 +111,25 @@ def public_system_status(request: Request, db: Session = Depends(get_db)) -> dic
     except Exception:  # noqa: BLE001
         redis_ok = False
 
-    since_24h = utcnow() - timedelta(hours=24)
-    ch_rows = db.query(RelayChannel).all()
-    active_ch = sum(1 for c in ch_rows if c.status == "ACTIVE")
-    degraded_ch = sum(1 for c in ch_rows if c.status in {"CIRCUIT_OPEN", "AUTH_EXPIRED"})
-    avg_ttft = int(
-        db.query(func.coalesce(func.avg(RelayUsageLog.ttft_ms), 0))
-        .filter(RelayUsageLog.created_at >= since_24h, RelayUsageLog.status_code < 400)
-        .scalar()
-        or 0
-    )
+    relay_status = "operational"
+    relay_detail = "独立网关 moliply.com 在线 · 支持桥接自动签发"
+    remote_base = (os.environ.get("RELAY_BASE_URL") or "https://moliply.com").strip().rstrip("/")
+    cached_relay = _cache_get("remote_relay_status")
+    if cached_relay is None:
+        try:
+            resp = httpx.get(f"{remote_base}/v1/status", timeout=3.0)
+            if resp.status_code < 300:
+                cached_relay = _cache_set("remote_relay_status", resp.json(), ttl=20.0)
+        except Exception:  # noqa: BLE001
+            cached_relay = None
+    if isinstance(cached_relay, dict):
+        r_overall = str(cached_relay.get("status") or "operational")
+        relay_status = "operational" if r_overall == "operational" else "degraded"
+        summary = cached_relay.get("summary") or {}
+        active_ch = summary.get("channels_active", 0)
+        avg_ttft = summary.get("avg_ttft_ms", 0)
+        relay_detail = f"独立网关 moliply.com · 活跃上游 {active_ch} 条 · 平均首字延迟 {avg_ttft} ms"
+
     cce_pool = cce_delivery.pool_overview()
 
     services = [
@@ -132,9 +142,8 @@ def public_system_status(request: Request, db: Session = Depends(get_db)) -> dic
         {
             "key": "relay",
             "name": "MOLIPLY API 统一网关（moliply.com）",
-            "status": "operational" if (active_ch > 0 or len(ch_rows) == 0) else "degraded",
-            "detail": f"活跃上游通道 {active_ch} 条 · 24h 平均首字延迟 {avg_ttft} ms"
-            + (f" · 熔断自愈中 {degraded_ch} 条" if degraded_ch else ""),
+            "status": relay_status,
+            "detail": relay_detail,
         },
         {
             "key": "cce",

@@ -315,6 +315,12 @@ def overview(days: int = Query(default=12, ge=7, le=30), db: Session = Depends(g
         .scalar()
         or 0
     )
+    stock_pending_orders = (
+        db.query(func.count(Order.id))
+        .filter(Order.status == OrderStatus.PAID, Order.stock_pending.is_(True))
+        .scalar()
+        or 0
+    )
 
     latest = db.query(Order).order_by(Order.created_at.desc()).limit(6).all()
     upstream = UpstreamProvider().channel_status()
@@ -340,6 +346,7 @@ def overview(days: int = Query(default=12, ge=7, le=30), db: Session = Depends(g
             "tasks_success": task_counts.get("SUCCESS", 0),
             "tasks_failed": task_counts.get("FAILED", 0),
             "manual_review": manual_review,
+            "stock_pending_orders": int(stock_pending_orders),
         },
         "unit_economics": growth.compute_unit_economics(db, days=days),
         "trend": trend,
@@ -518,12 +525,38 @@ def admin_reset_user_password(
     return {"ok": True, "email": user.email, "message": "密码已重置，旧登录凭证已失效"}
 
 
+@protected.post("/sso/relay-admin")
+def admin_sso_relay_console() -> dict:
+    """Mint a signed admin SSO jump URL into https://moliply.com/admin."""
+    import httpx
+
+    remote_base = (os.environ.get("RELAY_BASE_URL") or "").strip().rstrip("/")
+    remote_secret = (os.environ.get("RELAY_INTERNAL_SECRET") or "").strip()
+    public_relay = (os.environ.get("PUBLIC_RELAY_URL") or "https://moliply.com").strip().rstrip("/")
+    if remote_base and remote_secret:
+        try:
+            resp = httpx.post(
+                f"{remote_base}/internal/sso/mint-admin-ticket",
+                headers={"X-Relay-Internal-Secret": remote_secret},
+                timeout=6.0,
+            )
+            if resp.status_code < 300:
+                url = str(resp.json().get("url") or "")
+                if url:
+                    return {"url": url, "sso": True}
+        except Exception:  # noqa: BLE001
+            pass
+    return {"url": f"{public_relay}/admin", "sso": False}
+
+
 @protected.get("/settings")
 def admin_get_settings(db: Session = Depends(get_db)) -> dict:
     data = runtime_settings.public_settings()
+    store_base = settings.public_store_url.rstrip("/")
     data["callbacks"] = {
         "alipay": runtime_settings.get("alipay_notify_url"),
         "wechat": runtime_settings.get("wechat_notify_url"),
+        "stripe": f"{store_base}/api/v1/payments/stripe/webhook",
         "nowpayments": runtime_settings.get("nowpayments_ipn_url"),
     }
     data["feishu_event_options"] = feishu.event_options()
@@ -575,9 +608,11 @@ def admin_update_settings(
         )
     )
     db.commit()
+    store_base = settings.public_store_url.rstrip("/")
     result["callbacks"] = {
         "alipay": runtime_settings.get("alipay_notify_url"),
         "wechat": runtime_settings.get("wechat_notify_url"),
+        "stripe": f"{store_base}/api/v1/payments/stripe/webhook",
         "nowpayments": runtime_settings.get("nowpayments_ipn_url"),
     }
     result["feishu_event_options"] = feishu.event_options()
@@ -1544,6 +1579,12 @@ def admin_channels(db: Session = Depends(get_db)) -> dict:
         .scalar()
         or 0
     )
+    stock_pending_orders = (
+        db.query(func.count(Order.id))
+        .filter(Order.status == OrderStatus.PAID, Order.stock_pending.is_(True))
+        .scalar()
+        or 0
+    )
     card = vcc_pool_scheduler.peek_card(db, region_router.US)
     return {
         "payment": {
@@ -1982,6 +2023,12 @@ def admin_metrics(db: Session = Depends(get_db)) -> dict:
         db.query(func.count(RechargeTask.task_id))
         .join(ActivationCode, ActivationCode.id == RechargeTask.code_id)
         .filter(RechargeTask.state == RechargeState.FAILED, ActivationCode.status == CodeStatus.LOCKED)
+        .scalar()
+        or 0
+    )
+    stock_pending_orders = (
+        db.query(func.count(Order.id))
+        .filter(Order.status == OrderStatus.PAID, Order.stock_pending.is_(True))
         .scalar()
         or 0
     )

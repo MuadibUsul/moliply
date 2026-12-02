@@ -287,17 +287,12 @@ def prometheus_metrics(request: Request) -> PlainTextResponse:
     """Prometheus text exposition metrics for SRE monitoring (token-gated if ADMIN_TOKEN set)."""
     from datetime import timedelta
     from sqlalchemy import func
-    from app.models import Order, OrderStatus, RelayApiKey, RelayChannel, RelayUsageLog, utcnow
+    from app.models import Order, OrderStatus, utcnow
 
     with SessionLocal() as db:
         since_24h = utcnow() - timedelta(hours=24)
         pending_orders = db.query(func.count(Order.id)).filter(Order.status == OrderStatus.PAID, Order.stock_pending.is_(True)).scalar() or 0
         delivered_24h = db.query(func.count(Order.id)).filter(Order.status == OrderStatus.DELIVERED, Order.created_at >= since_24h).scalar() or 0
-        relay_active_ch = db.query(func.count(RelayChannel.id)).filter(RelayChannel.status == "ACTIVE").scalar() or 0
-        relay_open_ch = db.query(func.count(RelayChannel.id)).filter(RelayChannel.status == "CIRCUIT_OPEN").scalar() or 0
-        relay_active_keys = db.query(func.count(RelayApiKey.id)).filter(RelayApiKey.status == "ACTIVE").scalar() or 0
-        relay_req_24h = db.query(func.count(RelayUsageLog.id)).filter(RelayUsageLog.created_at >= since_24h).scalar() or 0
-        relay_rev_24h = float(db.query(func.coalesce(func.sum(RelayUsageLog.cost_usd), 0)).filter(RelayUsageLog.created_at >= since_24h).scalar() or 0)
 
     lines = [
         "# HELP moliply_orders_stock_pending Paid orders awaiting fulfillment",
@@ -306,27 +301,11 @@ def prometheus_metrics(request: Request) -> PlainTextResponse:
         "# HELP moliply_orders_delivered_24h Delivered orders in last 24h",
         "# TYPE moliply_orders_delivered_24h gauge",
         f"moliply_orders_delivered_24h {int(delivered_24h)}",
-        "# HELP moliply_relay_channels_active Active AI relay upstream channels",
-        "# TYPE moliply_relay_channels_active gauge",
-        f"moliply_relay_channels_active {int(relay_active_ch)}",
-        "# HELP moliply_relay_channels_circuit_open Circuit-broken AI relay upstream channels",
-        "# TYPE moliply_relay_channels_circuit_open gauge",
-        f"moliply_relay_channels_circuit_open {int(relay_open_ch)}",
-        "# HELP moliply_relay_keys_active Active customer AI relay API keys",
-        "# TYPE moliply_relay_keys_active gauge",
-        f"moliply_relay_keys_active {int(relay_active_keys)}",
-        "# HELP moliply_relay_requests_24h Total AI relay requests in last 24h",
-        "# TYPE moliply_relay_requests_24h gauge",
-        f"moliply_relay_requests_24h {int(relay_req_24h)}",
-        "# HELP moliply_relay_revenue_usd_24h Total AI relay revenue USD in last 24h",
-        "# TYPE moliply_relay_revenue_usd_24h gauge",
-        f"moliply_relay_revenue_usd_24h {relay_rev_24h:.6f}",
     ]
     return PlainTextResponse("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4; charset=utf-8")
 
 
-from app.api import admin_manage, admin_relay, auth, payments, public_redeem, sms, store  # noqa: E402
-from app.relay import endpoints as relay_endpoints  # noqa: E402
+from app.api import admin_manage, auth, payments, public_redeem, sms, store  # noqa: E402
 
 app.include_router(auth.router)
 app.include_router(store.router)
@@ -335,8 +314,6 @@ app.include_router(sms.router)
 app.include_router(payments.router)
 app.include_router(admin_manage.router)
 app.include_router(admin_manage.protected)
-app.include_router(admin_relay.router)
-app.include_router(relay_endpoints.router)
 
 # Claude account console (vendored under cce-console/). Mounted in-process so
 # operators manage it from the same admin session instead of a second login.

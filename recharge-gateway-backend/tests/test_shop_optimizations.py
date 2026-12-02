@@ -85,3 +85,21 @@ def test_stripe_webhook_hmac_verification() -> None:
 
     tampered = provider.parse_notify(payload, f"t={ts},v1=deadbeef")
     assert tampered.verified is False
+
+
+def test_shop_relay_routes_unmounted_and_stripe_runtime_settings_registered() -> None:
+    from app.main import app
+    from app.services import runtime_settings
+
+    route_paths = set(app.openapi().get("paths", {}).keys())
+    # Legacy duplicate AI relay routes must NOT be mounted on moliply.shop anymore
+    assert "/relay/v1/messages" not in route_paths
+    assert "/api/v1/admin/relay/channels" not in route_paths
+    # Admin SSO jump to moliply.com/admin must be mounted
+    assert "/api/v1/admin/sso/relay-admin" in route_paths
+
+    pub = runtime_settings.public_settings()
+    assert "stripe_enabled" in pub["values"]
+    assert "stripe_cny_per_usd" in pub["values"]
+    assert "stripe_secret_key" in pub["secret_configured"]
+    assert "stripe_webhook_secret" in pub["secret_configured"]

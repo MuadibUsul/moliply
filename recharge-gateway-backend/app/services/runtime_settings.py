@@ -26,6 +26,8 @@ SECRET_KEYS = {
     "alipay_app_private_key",
     "wechat_mch_private_key",
     "wechat_apiv3_key",
+    "stripe_secret_key",
+    "stripe_webhook_secret",
     "nowpayments_api_key",
     "nowpayments_ipn_secret",
     "tron_api_key",
@@ -49,6 +51,7 @@ SECRET_KEYS = {
 
 BOOL_KEYS = {
     "mock_payment_enabled",
+    "stripe_enabled",
     "crypto_enabled",
     "self_vcc_enabled",
     "self_vcc_dry_run",
@@ -95,6 +98,7 @@ INT_KEYS = {
 }
 
 FLOAT_KEYS = {
+    "stripe_cny_per_usd",
     "crypto_cny_per_usd",
     "self_vcc_min_balance",
     "self_vcc_ph_min_balance",
@@ -150,6 +154,8 @@ ENV_DEFAULTS = {
     "wechat_platform_public_key": lambda: settings.wechat_platform_public_key,
     "wechat_api_base": lambda: settings.wechat_api_base,
     "wechat_notify_url": lambda: settings.wechat_notify,
+    "stripe_enabled": lambda: settings.stripe_enabled,
+    "stripe_cny_per_usd": lambda: settings.stripe_cny_per_usd,
     "crypto_enabled": lambda: settings.crypto_enabled,
     "crypto_provider": lambda: settings.crypto_provider,
     "usdt_trc20_wallet_address": lambda: settings.usdt_trc20_wallet_address,
@@ -251,6 +257,8 @@ SECRET_ENV_DEFAULTS = {
     "alipay_app_private_key": lambda: settings.alipay_app_private_key,
     "wechat_mch_private_key": lambda: settings.wechat_mch_private_key,
     "wechat_apiv3_key": lambda: settings.wechat_apiv3_key,
+    "stripe_secret_key": lambda: settings.stripe_secret_key,
+    "stripe_webhook_secret": lambda: settings.stripe_webhook_secret,
     "nowpayments_api_key": lambda: settings.nowpayments_api_key,
     "nowpayments_ipn_secret": lambda: settings.nowpayments_ipn_secret,
     "tron_api_key": lambda: settings.tron_api_key,
@@ -494,6 +502,7 @@ def public_settings() -> dict:
         "values": values,
         "secret_configured": secrets,
         "payment_ready": _official_payment_ready(data),
+        "stripe_ready": bool(data.get("stripe_secret_key")),
         "crypto_ready": _crypto_ready(data),
         "upstream_ready": bool(
             data.get("upstream_mode") == "http" and data.get("upstream_api_base") and data.get("upstream_api_key")
