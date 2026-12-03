@@ -372,112 +372,109 @@ export function ProductDetailClient({
         </div>
 
         <div className="p-5 sm:p-7">
-          {tab === "intro" && (
-            <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
-              <div>
-                <h3 className="text-sm font-semibold text-[var(--ink)]">产品说明</h3>
-                <div className="mt-4 space-y-4 text-xs leading-7 text-[var(--ink-2)]">
-                  {splitDescription(product.description).map((paragraph) => (
-                    <p key={paragraph}>{paragraph}</p>
-                  ))}
-                </div>
-                <div className="mt-5 flex flex-wrap gap-2">
-                  {product.tags.map((tag) => (
-                    <span key={tag} className="badge">{tag}</span>
-                  ))}
-                </div>
+          <div className={tab === "intro" ? "grid gap-8 lg:grid-cols-[1.1fr_0.9fr]" : "hidden"}>
+            <div>
+              <h3 className="text-sm font-semibold text-[var(--ink)]">产品说明</h3>
+              <div className="mt-4 space-y-4 text-xs leading-7 text-[var(--ink-2)]">
+                {splitDescription(product.description).map((paragraph) => (
+                  <p key={paragraph}>{paragraph}</p>
+                ))}
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {product.features.map((feature, index) => {
-                  const Icon = FEATURE_ICONS[(feature.icon || "bolt") as keyof typeof FEATURE_ICONS] || Zap;
-                  return (
-                    <div key={`${feature.title}-${index}`} className="rounded-2xl border border-[var(--line)] bg-[var(--panel-2)] p-4">
-                      <Icon size={16} className="text-[var(--status-good)]" />
-                      <p className="mt-3 text-xs font-semibold text-[var(--ink)]">{feature.title}</p>
-                      <p className="mt-1.5 text-[11px] leading-5 text-[var(--ink-2)]">{feature.desc}</p>
-                    </div>
-                  );
-                })}
+              <div className="mt-5 flex flex-wrap gap-2">
+                {product.tags.map((tag) => (
+                  <span key={tag} className="badge">{tag}</span>
+                ))}
               </div>
             </div>
-          )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              {product.features.map((feature, index) => {
+                const Icon = FEATURE_ICONS[(feature.icon || "bolt") as keyof typeof FEATURE_ICONS] || Zap;
+                return (
+                  <div key={`${feature.title}-${index}`} className="rounded-2xl border border-[var(--line)] bg-[var(--panel-2)] p-4">
+                    <Icon size={16} className="text-[var(--status-good)]" />
+                    <p className="mt-3 text-xs font-semibold text-[var(--ink)]">{feature.title}</p>
+                    <p className="mt-1.5 text-[11px] leading-5 text-[var(--ink-2)]">{feature.desc}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
 
-          {tab === "usage" && (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-              {product.usage_steps.map((step, index) => (
-                <div key={step} className="relative rounded-2xl border border-[var(--line)] bg-[var(--panel-2)] p-4">
-                  <span className="font-mono text-[10.5px] font-semibold text-[var(--status-good)]">STEP 0{index + 1}</span>
-                  <p className="mt-3 text-[11.5px] leading-6 text-[var(--ink-2)]">{step}</p>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {tab === "faq" && (
-            <div className="grid gap-2 lg:grid-cols-2">
-              {product.faq.map((item, index) => (
-                <div key={item.q} className="rounded-2xl border border-[var(--line)] bg-[var(--panel-2)]">
-                  <button
-                    type="button"
-                    onClick={() => setOpenFaq(openFaq === index ? null : index)}
-                    className="flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left"
-                  >
-                    <span className="text-xs font-medium text-[var(--ink)]">{item.q}</span>
-                    <ChevronDown
-                      size={14}
-                      className={`shrink-0 text-[var(--ink-3)] transition ${openFaq === index ? "rotate-180" : ""}`}
-                    />
-                  </button>
-                  {openFaq === index && (
-                    <p className="border-t border-[var(--line)] px-4 py-3.5 text-[11.5px] leading-6 text-[var(--ink-2)]">
-                      {item.a}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {tab === "warranty" && (
-            <div className="grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
-              <div className="rounded-2xl border border-[var(--line)] bg-[var(--panel-2)] p-5">
-                <h3 className="text-sm font-semibold text-[var(--ink)]">售后保障说明</h3>
-                <p className="mt-3 text-xs leading-7 text-[var(--ink-2)]">{product.warranty}</p>
-                <p className="mt-2 text-xs leading-7 text-[var(--ink-2)]">
-                  {product.delivery_type === "ACTIVATION_CODE"
-                    ? "本商品为 MOLI 代充激活码，保障充值到账；封号、自行修改账号安全设置或共享账号不在质保范围。"
-                    : "本商品为独立成品号，不是代充；交付后请先登录确认。30 天内非买家原因出现掉订阅或封号，可按未使用天数补发或折算退款。"}
-                </p>
-                <p className="mt-2 text-xs leading-7 text-[var(--ink-2)]">
-                  以下情况不在售后范围：自行修改密码、2FA、换绑邮箱/辅助邮箱、共享账号或频繁切换地区/网络；
-                  官方服务器容量波动、模型暂不可用、地区限制、手机验证等非本站交付问题；违反服务商条款或法律法规导致的限制。
-                </p>
-                <p className="mt-2 text-xs leading-7 text-[var(--ink-2)]">
-                  售后请提供订单编号、问题描述与截图。按剩余天数折算示例：30 天质保、使用 8 天，剩余价值 = 订单金额 × (30-8)/30，支付通道已产生费用不退。
-                </p>
-                <div className="mt-5 flex flex-wrap gap-2">
-                  <Link href="/help#warranty" className="btn-soft">
-                    查看完整售后政策
-                    <ArrowUpRight size={13} />
-                  </Link>
-                  <Link href="/help#contact" className="btn-soft">
-                    联系售后
-                    <ArrowUpRight size={13} />
-                  </Link>
-                </div>
+          <div className={tab === "usage" ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-5" : "hidden"}>
+            {product.usage_steps.map((step, index) => (
+              <div key={step} className="relative rounded-2xl border border-[var(--line)] bg-[var(--panel-2)] p-4">
+                <span className="font-mono text-[10.5px] font-semibold text-[var(--status-good)]">STEP 0{index + 1}</span>
+                <p className="mt-3 text-[11.5px] leading-6 text-[var(--ink-2)]">{step}</p>
               </div>
-              <div className="grid gap-3">
-                <div className="rounded-2xl border border-[var(--line)] bg-[var(--panel-2)] p-4">
-                  <p className="text-xs font-semibold text-[var(--ink)]">交付记录可查</p>
-                  <p className="mt-1.5 text-[11px] leading-5 text-[var(--ink-2)]">订单详情保留每一份交付内容与核销状态。</p>
-                </div>
-                <div className="rounded-2xl border border-[var(--line)] bg-[var(--panel-2)] p-4">
-                  <p className="text-xs font-semibold text-[var(--ink)]">失败自动回退</p>
-                  <p className="mt-1.5 text-[11px] leading-5 text-[var(--ink-2)]">可恢复的充值失败会自动释放激活码，可安全重试。</p>
-                </div>
+            ))}
+          </div>
+
+          <div className={tab === "faq" ? "grid gap-2 lg:grid-cols-2" : "hidden"}>
+            {product.faq.map((item, index) => (
+              <div key={item.q} className="rounded-2xl border border-[var(--line)] bg-[var(--panel-2)]">
+                <button
+                  type="button"
+                  aria-expanded={openFaq === index}
+                  onClick={() => setOpenFaq(openFaq === index ? null : index)}
+                  className="flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left"
+                >
+                  <span className="text-xs font-medium text-[var(--ink)]">{item.q}</span>
+                  <ChevronDown
+                    size={14}
+                    className={`shrink-0 text-[var(--ink-3)] transition ${openFaq === index ? "rotate-180" : ""}`}
+                  />
+                </button>
+                <p
+                  className={
+                    openFaq === index
+                      ? "border-t border-[var(--line)] px-4 py-3.5 text-[11.5px] leading-6 text-[var(--ink-2)]"
+                      : "hidden"
+                  }
+                >
+                  {item.a}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div className={tab === "warranty" ? "grid gap-4 lg:grid-cols-[1.2fr_0.8fr]" : "hidden"}>
+            <div className="rounded-2xl border border-[var(--line)] bg-[var(--panel-2)] p-5">
+              <h3 className="text-sm font-semibold text-[var(--ink)]">售后保障说明</h3>
+              <p className="mt-3 text-xs leading-7 text-[var(--ink-2)]">{product.warranty}</p>
+              <p className="mt-2 text-xs leading-7 text-[var(--ink-2)]">
+                {product.delivery_type === "ACTIVATION_CODE"
+                  ? "本商品为 MOLI 代充激活码，保障充值到账；封号、自行修改账号安全设置或共享账号不在质保范围。"
+                  : "本商品为独立成品号，不是代充；交付后请先登录确认。30 天内非买家原因出现掉订阅或封号，可按未使用天数补发或折算退款。"}
+              </p>
+              <p className="mt-2 text-xs leading-7 text-[var(--ink-2)]">
+                以下情况不在售后范围：自行修改密码、2FA、换绑邮箱/辅助邮箱、共享账号或频繁切换地区/网络；
+                官方服务器容量波动、模型暂不可用、地区限制、手机验证等非本站交付问题；违反服务商条款或法律法规导致的限制。
+              </p>
+              <p className="mt-2 text-xs leading-7 text-[var(--ink-2)]">
+                售后请提供订单编号、问题描述与截图。按剩余天数折算示例：30 天质保、使用 8 天，剩余价值 = 订单金额 × (30-8)/30，支付通道已产生费用不退。
+              </p>
+              <div className="mt-5 flex flex-wrap gap-2">
+                <Link href="/help#warranty" className="btn-soft">
+                  查看完整售后政策
+                  <ArrowUpRight size={13} />
+                </Link>
+                <Link href="/help#contact" className="btn-soft">
+                  联系售后
+                  <ArrowUpRight size={13} />
+                </Link>
               </div>
             </div>
-          )}
+            <div className="grid gap-3">
+              <div className="rounded-2xl border border-[var(--line)] bg-[var(--panel-2)] p-4">
+                <p className="text-xs font-semibold text-[var(--ink)]">交付记录可查</p>
+                <p className="mt-1.5 text-[11px] leading-5 text-[var(--ink-2)]">订单详情保留每一份交付内容与核销状态。</p>
+              </div>
+              <div className="rounded-2xl border border-[var(--line)] bg-[var(--panel-2)] p-4">
+                <p className="text-xs font-semibold text-[var(--ink)]">失败自动回退</p>
+                <p className="mt-1.5 text-[11px] leading-5 text-[var(--ink-2)]">可恢复的充值失败会自动释放激活码，可安全重试。</p>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 

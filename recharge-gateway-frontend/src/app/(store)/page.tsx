@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   Activity,
@@ -18,6 +19,12 @@ import { ASSURANCES, BRAND, CATEGORY_CARDS } from "@/config/brand";
 import type { Product, ProductsResponse } from "@/lib/types";
 
 export const revalidate = 30;
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: BRAND.storeUrl,
+  },
+};
 
 const CATEGORY_ICONS = {
   sparkles: Sparkles,
@@ -88,9 +95,30 @@ async function fetchHomeInitialData(): Promise<{
 
 export default async function HomePage() {
   const { products, telemetry } = await fetchHomeInitialData();
+  const websiteJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "@id": `${BRAND.storeUrl}/#website`,
+    url: BRAND.storeUrl,
+    name: BRAND.nameEn,
+    description: BRAND.description,
+    publisher: { "@id": `${BRAND.storeUrl}/#organization` },
+    potentialAction: {
+      "@type": "SearchAction",
+      target: {
+        "@type": "EntryPoint",
+        urlTemplate: `${BRAND.storeUrl}/products?q={search_term_string}`,
+      },
+      "query-input": "required name=search_term_string",
+    },
+  };
 
   return (
     <div className="overflow-hidden">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
+      />
       {/* SECTION 0: 1:1 MOLIPLY.COM SUNLIT SHALLOW-WATER ICE-BLUE HERO */}
       <section className="hero-wrap">
         <CausticsCanvas />

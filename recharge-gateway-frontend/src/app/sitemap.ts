@@ -7,14 +7,18 @@ export const revalidate = 300;
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseKey = "NEXT_PUBLIC_STORE_URL";
   const base = (process.env[baseKey] || "https://moliply.shop").replace(/\/$/, "");
-  const now = new Date();
+  // Align lastModified to UTC calendar day so crawlers trust real daily freshness without per-request jitter
+  const todayIso = new Date().toISOString().slice(0, 10);
 
   const staticRoutes: MetadataRoute.Sitemap = [
-    { url: `${base}/`, lastModified: now, changeFrequency: "daily", priority: 1 },
-    { url: `${base}/products`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
-    { url: `${base}/redeem`, lastModified: now, changeFrequency: "weekly", priority: 0.85 },
-    { url: `${base}/status`, lastModified: now, changeFrequency: "hourly", priority: 0.7 },
-    { url: `${base}/help`, lastModified: now, changeFrequency: "weekly", priority: 0.6 },
+    { url: `${base}/`, lastModified: todayIso, changeFrequency: "daily", priority: 1.0 },
+    { url: `${base}/products`, lastModified: todayIso, changeFrequency: "daily", priority: 0.95 },
+    { url: `${base}/products/category/ai-membership`, lastModified: todayIso, changeFrequency: "daily", priority: 0.9 },
+    { url: `${base}/products/category/software`, lastModified: todayIso, changeFrequency: "daily", priority: 0.88 },
+    { url: `${base}/products/category/digital`, lastModified: todayIso, changeFrequency: "daily", priority: 0.88 },
+    { url: `${base}/redeem`, lastModified: todayIso, changeFrequency: "weekly", priority: 0.85 },
+    { url: `${base}/help`, lastModified: todayIso, changeFrequency: "weekly", priority: 0.75 },
+    { url: `${base}/status`, lastModified: todayIso, changeFrequency: "hourly", priority: 0.65 },
   ];
 
   try {
@@ -28,9 +32,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         .filter((item) => item.active && item.slug)
         .map((item) => ({
           url: `${base}/products/${encodeURIComponent(item.slug)}`,
-          lastModified: now,
+          lastModified: todayIso,
           changeFrequency: "daily",
-          priority: 0.8,
+          priority: 0.82,
         }));
       return [...staticRoutes, ...productRoutes];
     }

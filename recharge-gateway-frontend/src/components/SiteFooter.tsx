@@ -25,9 +25,9 @@ export function SiteFooter() {
             <p className="label-mono mb-2.5 text-[#7DD3FC]">STOREFRONT</p>
             <div className="grid gap-1.5 text-[14px]">
               <Link href="/products" className="text-[#8AB6D0] hover:text-white">全部商品</Link>
-              <Link href="/products?category=AI_MEMBERSHIP" className="text-[#8AB6D0] hover:text-white">AI 会员</Link>
-              <Link href="/products?category=SOFTWARE" className="text-[#8AB6D0] hover:text-white">软件订阅</Link>
-              <Link href="/products?category=DIGITAL" className="text-[#8AB6D0] hover:text-white">数字商品</Link>
+              <Link href="/products/category/ai-membership" className="text-[#8AB6D0] hover:text-white">AI 会员</Link>
+              <Link href="/products/category/software" className="text-[#8AB6D0] hover:text-white">软件订阅</Link>
+              <Link href="/products/category/digital" className="text-[#8AB6D0] hover:text-white">数字商品</Link>
             </div>
           </div>
 

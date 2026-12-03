@@ -1,46 +1,26 @@
-"use client";
-
-import Link from "next/link";
-import {
-  AlertCircle,
-  ArrowRight,
-  ArrowUpRight,
-  ChevronDown,
-  FileJson,
-  KeyRound,
-  MessageCircle,
-  PackageCheck,
-  ReceiptText,
-  Search,
-  ShieldCheck,
-} from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { CopyButton } from "@/components/CopyButton";
-import { Modal } from "@/components/Modal";
+import type { Metadata } from "next";
+import { HelpCenterClient, type HelpPolicy, type HelpTopic } from "@/components/HelpCenterClient";
 import { BRAND } from "@/config/brand";
-import { api } from "@/lib/api";
-import type { BrandInfo } from "@/lib/types";
 
-const ICONS = {
-  receipt: ReceiptText,
-  key: KeyRound,
-  json: FileJson,
-  alert: AlertCircle,
-  package: PackageCheck,
-  shield: ShieldCheck,
-} as const;
-
-type Topic = {
-  id: string;
-  number: string;
-  title: string;
-  desc: string;
-  icon: keyof typeof ICONS;
-  paragraphs: string[];
-  faqs: { q: string; a: string }[];
+export const metadata: Metadata = {
+  title: "帮助中心 · 核销指南、服务条款与售后政策",
+  description:
+    "MOLIPLY 帮助中心：查看订单与卡密获取、MOLI 激活码免密核销、ChatGPT / Claude Session 提取指引、服务条款、隐私政策及 30 天质保说明。",
+  alternates: {
+    canonical: `${BRAND.storeUrl}/help`,
+  },
+  openGraph: {
+    title: `帮助中心 — ${BRAND.nameEn}`,
+    description: "订单交付、MOLI 免密核销、Session 提取教程与质保售后规则。",
+    url: `${BRAND.storeUrl}/help`,
+    siteName: BRAND.nameEn,
+    type: "website",
+    locale: "zh_CN",
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "MOLIPLY 帮助中心" }],
+  },
 };
 
-const TOPICS: Topic[] = [
+const TOPICS: HelpTopic[] = [
   {
     id: "orders",
     number: "01",
@@ -120,18 +100,16 @@ const TOPICS: Topic[] = [
     ],
   },
   {
-    id: "warranty",
+    id: "warranty-guide",
     number: "06",
-    title: "售后与质保政策",
-    desc: "按订单商品类型查看对应服务保障。",
+    title: "质保与售后说明",
+    desc: "了解质保范围、处理流程与折算规则。",
     icon: "shield",
     paragraphs: [
-      "售后范围以商品页标注为准。成品号类商品自交付起 30 天内，如出现掉订阅或封号且非买家原因，可申请补发或按未使用天数折算退款；代充类商品保障充值到账，封号不在质保范围。",
-      "以下情况不在售后范围：买家自行修改密码、2FA、换绑邮箱或辅助邮箱、共享账号、频繁切换地区/网络；官方服务器容量波动、模型暂不可用、地区限制、手机验证等非本站交付问题；违反服务商条款或法律法规导致的限制。",
-      "售后请通过页面在线客服提交订单编号、问题描述与截图。核实后按剩余天数折算：例如 30 天质保、已使用 8 天，剩余价值 = 订单金额 × (30-8)/30（支付通道已产生的费用不退，具体以订单页/商品页为准）。",
+      "成品号类商品：自交付起 30 天内，如出现非买家原因的掉订阅或封号，可按未使用天数补发同档账号或折算退款。",
+      "代充激活码类商品：保障充值到账；如因上游卡源异常导致掉订阅，按剩余天数折算处理。",
     ],
     faqs: [
-      { q: "成品号和代充有什么区别？", a: "成品号是已开通会员的独立账号，交付账密；代充是在你已有的账号上升级会员。两者质保范围不同，请以下单页商品说明为准。" },
       { q: "修改密码或 2FA 会影响质保吗？", a: "如因自行修改密码、2FA、换绑邮箱/辅助邮箱或共享账号导致无法登录、掉订阅或封号，不在质保范围。需要修改安全设置时请先联系客服确认。" },
       { q: "官方模型暂时不可用算售后吗？", a: "官方服务器容量波动、模型暂时不可用、地区限制或手机验证等非本站交付问题，不属于售后范围；可参考客服指引稍后重试。" },
       { q: "退款金额如何计算？", a: "按未使用天数折算，例如 30 天质保、使用 8 天，剩余价值 = 订单金额 × (30-8)/30；支付通道已产生的费用不退。" },
@@ -139,7 +117,7 @@ const TOPICS: Topic[] = [
   },
 ];
 
-const POLICIES = [
+const POLICIES: HelpPolicy[] = [
   {
     id: "terms",
     title: "服务条款",
@@ -170,253 +148,29 @@ const POLICIES = [
   },
 ];
 
+const FAQ_JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: TOPICS.flatMap((topic) =>
+    topic.faqs.map((faq) => ({
+      "@type": "Question",
+      name: faq.q,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: faq.a,
+      },
+    })),
+  ),
+};
+
 export default function HelpPage() {
-  const [query, setQuery] = useState("");
-  const [openTopic, setOpenTopic] = useState<string | null>("orders");
-  const [openPolicy, setOpenPolicy] = useState<string | null>(null);
-  const [contactOpen, setContactOpen] = useState(false);
-  const [contactWechat, setContactWechat] = useState(BRAND.contactWechat);
-  const [supportHours, setSupportHours] = useState("每日 09:00–24:00");
-
-  useEffect(() => {
-    const syncHash = () => {
-      const hash = window.location.hash.replace(/^#/, "");
-      if (hash === "terms" || hash === "privacy" || hash === "warranty") {
-        setOpenPolicy(hash);
-      } else if (hash === "contact") {
-        setContactOpen(true);
-      }
-    };
-    syncHash();
-    window.addEventListener("hashchange", syncHash);
-    return () => window.removeEventListener("hashchange", syncHash);
-  }, []);
-
-  useEffect(() => {
-    api<BrandInfo>("/api/v1/brand")
-      .then((data) => {
-        if (data.support_wechat) setContactWechat(data.support_wechat);
-        if (data.support_hours) setSupportHours(data.support_hours);
-      })
-      .catch(() => undefined);
-  }, []);
-
-  const filteredTopics = useMemo(() => {
-    const keyword = query.trim().toLowerCase();
-    if (!keyword) return TOPICS;
-    return TOPICS.filter((topic) => {
-      const haystack = [topic.title, topic.desc, ...topic.paragraphs, ...topic.faqs.map((item) => `${item.q} ${item.a}`)]
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(keyword);
-    });
-  }, [query]);
-
-  function scrollToTopic(id: string) {
-    setOpenTopic(id);
-    window.setTimeout(() => {
-      document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 50);
-  }
-
   return (
-    <div className="relative">
-      <div className="container-page relative pb-16 pt-28">
-        <div className="mx-auto max-w-2xl text-center">
-          <p className="eyebrow justify-center">MOLIPLY SUPPORT CENTER</p>
-          <h1 className="section-title mt-4 text-[var(--ink)]">
-            有什么可以帮你？
-          </h1>
-          <p className="mt-4 text-sm text-[var(--ink-2)]">订单、交付、核销、售后 — 快速找到需要的答案。</p>
-          <div className="relative mx-auto mt-7 max-w-xl">
-            <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索使用教程、订单问题或售后政策"
-              className="field py-4 pl-12 pr-12"
-              aria-label="搜索帮助内容"
-            />
-            <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 rounded border border-white/10 px-1.5 py-0.5 text-[9px] text-slate-600">
-              ↵
-            </span>
-          </div>
-          {query && (
-            <p className="mt-3 text-[11px] text-slate-600">
-              {filteredTopics.length > 0 ? `找到 ${filteredTopics.length} 个相关主题` : "没有找到相关主题，试试其他关键词"}
-            </p>
-          )}
-        </div>
-
-        <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {filteredTopics.map((topic) => {
-            const Icon = ICONS[topic.icon];
-            return (
-              <button
-                key={topic.id}
-                type="button"
-                onClick={() => scrollToTopic(topic.id)}
-                className="surface surface-hover group p-5 text-left"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[10px] text-slate-600">{topic.number}</span>
-                  <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-brand-400/15 bg-brand-500/[0.07] text-brand-300">
-                    <Icon size={16} />
-                  </span>
-                </div>
-                <h2 className="mt-4 text-sm font-semibold text-slate-100">{topic.title}</h2>
-                <p className="mt-2 text-[11px] leading-5 text-slate-500">{topic.desc}</p>
-                <span className="mt-4 inline-flex items-center gap-1 text-[10px] text-slate-600 transition group-hover:text-brand-300">
-                  查看指南
-                  <ArrowRight size={11} />
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {filteredTopics.length === 0 && (
-          <div className="mt-10 flex flex-col items-center rounded-2xl border border-white/[0.06] bg-white/[0.02] px-6 py-14 text-center">
-            <Search size={24} className="text-slate-600" />
-            <p className="mt-4 text-sm text-slate-400">没有找到匹配的内容</p>
-            <p className="mt-1.5 text-xs text-slate-600">可以换个关键词，或直接联系在线客服。</p>
-            <button type="button" onClick={() => setContactOpen(true)} className="btn-soft mt-5">联系客服</button>
-          </div>
-        )}
-
-        <div className="mt-12 grid gap-5 lg:grid-cols-[1.55fr_0.85fr]">
-          <div className="space-y-3">
-            <h2 className="text-lg font-semibold text-slate-100">详细说明</h2>
-            {filteredTopics.map((topic) => (
-              <div key={topic.id} id={topic.id} className="scroll-mt-28 overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.02]">
-                <button
-                  type="button"
-                  onClick={() => setOpenTopic(openTopic === topic.id ? null : topic.id)}
-                  className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left"
-                >
-                  <span className="flex items-center gap-3">
-                    <span className="font-mono text-[10px] text-slate-600">{topic.number}</span>
-                    <span className="text-sm font-medium text-slate-200">{topic.title}</span>
-                  </span>
-                  <ChevronDown
-                    size={16}
-                    className={`shrink-0 text-slate-500 transition ${openTopic === topic.id ? "rotate-180" : ""}`}
-                  />
-                </button>
-                {openTopic === topic.id && (
-                  <div className="border-t border-white/[0.05] px-5 py-5">
-                    <div className="space-y-3 text-[11px] leading-6 text-slate-500">
-                      {topic.paragraphs.map((paragraph) => (
-                        <p key={paragraph}>{paragraph}</p>
-                      ))}
-                    </div>
-                    {topic.faqs.length > 0 && (
-                      <div className="mt-5 space-y-2">
-                        {topic.faqs.map((faq) => (
-                          <div key={faq.q} className="rounded-xl border border-white/[0.05] bg-white/[0.02] p-3.5">
-                            <p className="text-[11px] font-medium text-slate-300">{faq.q}</p>
-                            <p className="mt-1.5 text-[10px] leading-5 text-slate-500">{faq.a}</p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-
-            <div className="pt-4">
-              <h2 className="text-lg font-semibold text-slate-100">服务条款与政策</h2>
-              <div className="mt-3 space-y-2">
-                {POLICIES.map((policy) => (
-                  <div
-                    key={`${policy.id}-${policy.title}`}
-                    id={policy.id === "warranty" ? "help-warranty" : policy.id}
-                    className="scroll-mt-28 overflow-hidden rounded-xl border border-white/[0.06] bg-white/[0.015]"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setOpenPolicy(openPolicy === policy.title ? null : policy.title)}
-                      className="flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left"
-                    >
-                      <span className="text-xs text-slate-300">{policy.title}</span>
-                      <ChevronDown
-                        size={14}
-                        className={`text-slate-500 transition ${openPolicy === policy.title ? "rotate-180" : ""}`}
-                      />
-                    </button>
-                    {openPolicy === policy.title && (
-                      <div className="space-y-3 border-t border-white/[0.05] px-4 py-4 text-[10px] leading-5 text-slate-500">
-                        {policy.paragraphs.map((paragraph) => (
-                          <p key={paragraph}>{paragraph}</p>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <aside className="space-y-4">
-            <div id="contact" className="tone-mint relative scroll-mt-28 overflow-hidden rounded-[26px] p-6">
-              <MessageCircle size={26} className="relative text-[#0284C7]" />
-              <h2 className="relative mt-4 font-display text-2xl font-semibold text-[#062338]">没有找到答案？</h2>
-              <p className="relative mt-2 text-xs leading-6 text-[#062338]/75">
-                联系 MOLIPLY 客服，我们将协助处理订单问题。客服在线时间：{supportHours}。
-              </p>
-              <button type="button" onClick={() => setContactOpen(true)} className="btn-primary relative mt-5 w-full">
-                联系在线客服
-                <ArrowUpRight size={14} />
-              </button>
-            </div>
-
-            <div className="surface p-5">
-              <p className="text-xs font-medium text-slate-300">常见入口</p>
-              <div className="mt-3 grid gap-2 text-[11px]">
-                <Link href="/orders" className="flex items-center justify-between text-slate-500 hover:text-brand-300">
-                  我的订单 <ArrowRight size={12} />
-                </Link>
-                <Link href="/redeem" className="flex items-center justify-between text-slate-500 hover:text-brand-300">
-                  自助充能中心 <ArrowRight size={12} />
-                </Link>
-                <Link href="/products" className="flex items-center justify-between text-slate-500 hover:text-brand-300">
-                  浏览商品 <ArrowRight size={12} />
-                </Link>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-5">
-              <p className="text-xs font-medium text-slate-300">我们不会索要</p>
-              <ul className="mt-3 space-y-2 text-[10px] text-slate-500">
-                <li>· 账号登录密码</li>
-                <li>· 短信验证码或支付密码</li>
-                <li>· 银行卡完整卡号与 CVV</li>
-              </ul>
-              <p className="mt-3 text-[10px] leading-5 text-slate-600">如遇索要以上信息的“客服”，请立即停止沟通并联系我们核实。</p>
-            </div>
-          </aside>
-        </div>
-      </div>
-
-      <Modal open={contactOpen} onClose={() => setContactOpen(false)} title="联系 MOLIPLY 客服">
-        <div className="space-y-4">
-          <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4">
-            <p className="text-[10px] uppercase tracking-[0.16em] text-slate-600">企业微信 / 客服微信</p>
-            <div className="mt-2 flex items-center gap-3">
-              <code className="flex-1 font-mono text-sm text-slate-200">{contactWechat}</code>
-              <CopyButton value={contactWechat} label="复制" />
-            </div>
-          </div>
-          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4 text-[11px] leading-6 text-slate-500">
-            添加时请备注「订单咨询」，并准备好订单编号或 MOLI 激活码，方便客服快速定位。
-            服务时间：{supportHours}；自助充能中心 24 小时可用。
-          </div>
-          <div className="flex justify-end">
-            <button type="button" onClick={() => setContactOpen(false)} className="btn-secondary">知道了</button>
-          </div>
-        </div>
-      </Modal>
-    </div>
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(FAQ_JSON_LD) }}
+      />
+      <HelpCenterClient topics={TOPICS} policies={POLICIES} />
+    </>
   );
 }

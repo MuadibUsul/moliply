@@ -63,10 +63,30 @@ function CatalogUrlParamsSync({
   return null;
 }
 
-export function ProductsCatalogClient({ initialData }: { initialData: ProductsResponse | null }) {
-  const [category, setCategory] = useState("");
+export function ProductsCatalogClient({
+  initialData,
+  initialCategory = "",
+  headingTitle = "探索所有数字服务.",
+  headingSubtitle = "找到适合你的 AI 工具、会员订阅与数字权益。",
+}: {
+  initialData: ProductsResponse | null;
+  initialCategory?: string;
+  headingTitle?: string;
+  headingSubtitle?: string;
+}) {
+  const [category, setCategory] = useState(initialCategory);
   const [delivery, setDelivery] = useState("");
-  const [tab, setTab] = useState("all");
+  const [tab, setTab] = useState(
+    initialCategory === "AI_MEMBERSHIP"
+      ? "ai"
+      : initialCategory === "SOFTWARE"
+        ? "software"
+        : initialCategory === "DEVELOPER"
+          ? "developer"
+          : initialCategory === "API"
+            ? "api"
+            : "all",
+  );
   const [query, setQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [sort, setSort] = useState("default");
@@ -76,11 +96,18 @@ export function ProductsCatalogClient({ initialData }: { initialData: ProductsRe
   const [error, setError] = useState<string | null>(null);
   const skippedHydratedLoad = useRef(false);
 
-  const handleUrlSync = useCallback((urlCategory: string, urlQuery: string) => {
-    setCategory((prev) => (prev === urlCategory ? prev : urlCategory));
-    setQuery((prev) => (prev === urlQuery ? prev : urlQuery));
-    setSubmittedQuery((prev) => (prev === urlQuery ? prev : urlQuery));
-  }, []);
+  const handleUrlSync = useCallback(
+    (urlCategory: string, urlQuery: string) => {
+      if (urlCategory) {
+        setCategory((prev) => (prev === urlCategory ? prev : urlCategory));
+      } else if (!initialCategory) {
+        setCategory("");
+      }
+      setQuery((prev) => (prev === urlQuery ? prev : urlQuery));
+      setSubmittedQuery((prev) => (prev === urlQuery ? prev : urlQuery));
+    },
+    [initialCategory],
+  );
 
   const load = useCallback(() => {
     setLoading(true);
@@ -103,7 +130,7 @@ export function ProductsCatalogClient({ initialData }: { initialData: ProductsRe
     if (
       !skippedHydratedLoad.current &&
       initialData &&
-      !category &&
+      category === initialCategory &&
       !delivery &&
       !submittedQuery &&
       sort === "default"
@@ -113,7 +140,7 @@ export function ProductsCatalogClient({ initialData }: { initialData: ProductsRe
     }
     skippedHydratedLoad.current = true;
     load();
-  }, [load, initialData, category, delivery, submittedQuery, sort]);
+  }, [load, initialData, initialCategory, category, delivery, submittedQuery, sort]);
 
   function selectTab(key: string) {
     setTab(key);
@@ -150,9 +177,9 @@ export function ProductsCatalogClient({ initialData }: { initialData: ProductsRe
         <div className="max-w-2xl">
           <p className="eyebrow">MOLIPLY STORE</p>
           <h1 className="section-title mt-3 text-[var(--ink)]">
-            探索所有数字服务.
+            {headingTitle}
           </h1>
-          <p className="mt-3 text-[15px] text-[var(--ink-2)]">找到适合你的 AI 工具、会员订阅与数字权益。</p>
+          <p className="mt-3 text-[15px] text-[var(--ink-2)]">{headingSubtitle}</p>
         </div>
 
         <div className="mt-10 grid gap-6 md:grid-cols-[236px_1fr]">

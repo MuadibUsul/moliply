@@ -26,9 +26,15 @@ export const metadata: Metadata = {
   openGraph: {
     title: `${BRAND.nameEn} — ${BRAND.subtitle}`,
     description: BRAND.description,
+    url: BRAND.storeUrl,
     siteName: BRAND.nameEn,
     type: "website",
     locale: "zh_CN",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${BRAND.nameEn} — ${BRAND.subtitle}`,
+    description: BRAND.description,
   },
   robots: { index: true, follow: true },
 };
@@ -71,15 +77,29 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           type="font/woff2"
           crossOrigin="anonymous"
         />
+        <link
+          rel="alternate"
+          type="text/markdown"
+          href="/llms.txt"
+          title="MOLIPLY LLMs Context"
+        />
+        <link
+          rel="alternate"
+          type="text/markdown"
+          href="/llms-full.txt"
+          title="MOLIPLY Full Catalog & Fulfillment Context"
+        />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
             __html: JSON.stringify({
               "@context": "https://schema.org",
               "@type": "Organization",
+              "@id": `${BRAND.storeUrl}/#organization`,
               name: BRAND.nameEn,
               legalName: BRAND.companyName,
               url: BRAND.storeUrl,
+              logo: `${BRAND.storeUrl}/icon.svg`,
               sameAs: [BRAND.gatewayUrl],
             }),
           }}
