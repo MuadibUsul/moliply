@@ -1391,7 +1391,7 @@ def admin_products(db: Session = Depends(get_db)) -> dict:
             or 0
         )
         items.append(data)
-    return {"items": items}
+    return {"items": items, "sku_options": [{"key": key, "label": label} for key, label in SKU_LABELS.items()]}
 
 
 @protected.patch("/products/{product_id}")

@@ -92,9 +92,10 @@ def test_shop_relay_routes_unmounted_and_stripe_runtime_settings_registered() ->
     from app.services import runtime_settings
 
     route_paths = set(app.openapi().get("paths", {}).keys())
-    # Legacy duplicate AI relay routes must NOT be mounted on moliply.shop anymore
-    assert "/relay/v1/messages" not in route_paths
-    assert "/api/v1/admin/relay/channels" not in route_paths
+    # The relay data plane and its admin API now run in-process; a dedicated
+    # app.relay.standalone container stays possible for SSE load.
+    assert "/relay/v1/messages" in route_paths
+    assert "/api/v1/admin/relay/channels" in route_paths
     # Admin SSO jump to moliply.com/admin must be mounted
     assert "/api/v1/admin/sso/relay-admin" in route_paths
 

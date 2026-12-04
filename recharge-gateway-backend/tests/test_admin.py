@@ -152,6 +152,10 @@ def test_products_and_tasks_endpoints(client, admin_headers):
     products = client.get("/api/v1/admin/products", headers=admin_headers)
     assert products.status_code == 200
     assert len(products.json()["items"]) >= 10
+    # The editor modal needs the SKU list; it ships with the listing so the
+    # frontend has no hardcoded enum to drift out of date.
+    assert {"key", "label"} <= set(products.json()["sku_options"][0])
+    assert any(option["key"] == "CHATGPT_PLUS_1M" for option in products.json()["sku_options"])
 
     tasks = client.get("/api/v1/admin/tasks", headers=admin_headers)
     assert tasks.status_code == 200

@@ -293,6 +293,18 @@ def prometheus_metrics(request: Request) -> PlainTextResponse:
         since_24h = utcnow() - timedelta(hours=24)
         pending_orders = db.query(func.count(Order.id)).filter(Order.status == OrderStatus.PAID, Order.stock_pending.is_(True)).scalar() or 0
         delivered_24h = db.query(func.count(Order.id)).filter(Order.status == OrderStatus.DELIVERED, Order.created_at >= since_24h).scalar() or 0
+        from app.models import RelayChannel, RelayUsageLog
+
+        # Relay gauges: a channel stuck in CIRCUIT_OPEN or a sharp drop in
+        # successful calls is what an alert should key off.
+        channels_active = db.query(func.count(RelayChannel.id)).filter(RelayChannel.status == "ACTIVE").scalar() or 0
+        channels_open = db.query(func.count(RelayChannel.id)).filter(RelayChannel.status == "CIRCUIT_OPEN").scalar() or 0
+        relay_ok_24h = (
+            db.query(func.count(RelayUsageLog.id))
+            .filter(RelayUsageLog.created_at >= since_24h, RelayUsageLog.status_code == 200)
+            .scalar()
+            or 0
+        )
 
     lines = [
         "# HELP moliply_orders_stock_pending Paid orders awaiting fulfillment",
@@ -301,11 +313,21 @@ def prometheus_metrics(request: Request) -> PlainTextResponse:
         "# HELP moliply_orders_delivered_24h Delivered orders in last 24h",
         "# TYPE moliply_orders_delivered_24h gauge",
         f"moliply_orders_delivered_24h {int(delivered_24h)}",
+        "# HELP moliply_relay_channels_active Relay channels accepting traffic",
+        "# TYPE moliply_relay_channels_active gauge",
+        f"moliply_relay_channels_active {int(channels_active)}",
+        "# HELP moliply_relay_channels_circuit_open Relay channels with an open breaker",
+        "# TYPE moliply_relay_channels_circuit_open gauge",
+        f"moliply_relay_channels_circuit_open {int(channels_open)}",
+        "# HELP moliply_relay_requests_ok_24h Successful relay calls in last 24h",
+        "# TYPE moliply_relay_requests_ok_24h gauge",
+        f"moliply_relay_requests_ok_24h {int(relay_ok_24h)}",
     ]
     return PlainTextResponse("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4; charset=utf-8")
 
 
-from app.api import admin_manage, auth, payments, public_redeem, sms, store  # noqa: E402
+from app.api import admin_manage, admin_relay, auth, payments, public_redeem, sms, store  # noqa: E402
+from app.relay.endpoints import router as relay_router  # noqa: E402
 
 app.include_router(auth.router)
 app.include_router(store.router)
@@ -314,6 +336,10 @@ app.include_router(sms.router)
 app.include_router(payments.router)
 app.include_router(admin_manage.router)
 app.include_router(admin_manage.protected)
+app.include_router(admin_relay.router)
+# Data plane: `/relay/v1/...`. Mounted in-process by default; a dedicated
+# container can run app.relay.standalone instead with no code change.
+app.include_router(relay_router)
 
 # Claude account console (vendored under cce-console/). Mounted in-process so
 # operators manage it from the same admin session instead of a second login.

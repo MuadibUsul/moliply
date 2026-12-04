@@ -188,5 +188,10 @@ def test_live_telemetry_masks_emails(client, db):
     )
     db.commit()
 
+    # The public strip is cached for a few seconds; a test that writes rows has
+    # to drop the cache or it reads the earlier snapshot back.
+    from app.api.store import invalidate_store_cache
+
+    invalidate_store_cache()
     payload = client.get("/api/v1/store/live-telemetry").json()
     assert payload["recent"][0]["email"] == "s***@example.com"

@@ -393,6 +393,8 @@ export type AdminProduct = Product & {
 
 export type AdminProductList = {
   items: AdminProduct[];
+  /** Selectable SKU keys for activation-code products. */
+  sku_options?: { key: string; label: string }[];
 };
 
 export type FeishuEventOption = {

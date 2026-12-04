@@ -1,14 +1,15 @@
 "use client";
 
-import { Boxes, Loader2, RefreshCw, Upload } from "lucide-react";
+import { Boxes, Loader2, Pencil, Plus, RefreshCw, Upload } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { BrandTile } from "@/components/BrandTile";
 import { Modal } from "@/components/Modal";
+import { ProductEditorModal } from "./ProductEditorModal";
 import { StatusBadge } from "@/components/StatusBadge";
 import { api } from "@/lib/api";
 import { handleAdminError } from "@/lib/admin";
 import { formatMoney, formatNumber } from "@/lib/format";
-import type { AdminProductList } from "@/lib/types";
+import type { AdminProduct, AdminProductList } from "@/lib/types";
 
 export default function AdminProductsPage() {
   const [data, setData] = useState<AdminProductList | null>(null);
@@ -19,6 +20,8 @@ export default function AdminProductsPage() {
   const [importText, setImportText] = useState("");
   const [saving, setSaving] = useState(false);
   const [actionId, setActionId] = useState<number | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editing, setEditing] = useState<AdminProduct | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -83,7 +86,7 @@ export default function AdminProductsPage() {
         <div>
           <p className="eyebrow">PRODUCT CATALOGUE</p>
           <h1 className="mt-2 font-display text-[28px] font-bold tracking-tight text-white">商品管理</h1>
-          <p className="mt-2 text-[11px] text-slate-500">查看商品库存、交付方式与上架状态。</p>
+          <p className="mt-2 text-[11px] text-slate-500">查看与编辑商品、库存、交付方式与上架状态。</p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -93,6 +96,17 @@ export default function AdminProductsPage() {
             aria-label="刷新"
           >
             <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(null);
+              setEditorOpen(true);
+            }}
+            className="btn-secondary py-2.5"
+          >
+            <Plus size={14} />
+            新建商品
           </button>
           <button type="button" onClick={() => setImportOpen(true)} className="btn-primary py-2.5">
             <Upload size={14} />
@@ -154,14 +168,27 @@ export default function AdminProductsPage() {
                       <StatusBadge status={product.active ? "ACTIVE" : "DISABLED"} label={product.active ? "已上架" : "已下架"} />
                     </td>
                     <td>
-                      <button
-                        type="button"
-                        disabled={actionId === product.id}
-                        onClick={() => void toggleProduct(product.id, !product.active)}
-                        className="text-[10px] text-slate-500 hover:text-brand-300 disabled:opacity-40"
-                      >
-                        {product.active ? "下架" : "上架"}
-                      </button>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditing(product);
+                            setEditorOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1 text-[10px] text-slate-500 hover:text-brand-300"
+                        >
+                          <Pencil size={11} />
+                          编辑
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actionId === product.id}
+                          onClick={() => void toggleProduct(product.id, !product.active)}
+                          className="text-[10px] text-slate-500 hover:text-brand-300 disabled:opacity-40"
+                        >
+                          {product.active ? "下架" : "上架"}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -183,6 +210,14 @@ export default function AdminProductsPage() {
         激活码类商品的库存来自「卡密管理」中未使用的激活码；成品号类商品的库存来自已导入的账号凭证。
         当库存为 0 时商城会拦截下单，避免支付后无法交付。
       </div>
+
+      <ProductEditorModal
+        open={editorOpen}
+        product={editing}
+        skuOptions={data?.sku_options || []}
+        onClose={() => setEditorOpen(false)}
+        onSaved={() => void load()}
+      />
 
       <Modal open={importOpen} onClose={() => setImportOpen(false)} title="导入成品号账密" maxWidth="max-w-2xl">
         <div className="space-y-4">
