@@ -347,7 +347,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen bg-[#060b14] text-slate-100">
+    <div className="admin-shell min-h-screen bg-[#060b14] text-slate-100">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[256px] border-r border-white/[0.07] bg-[#080f1c] lg:block">
         {sidebar}
       </aside>

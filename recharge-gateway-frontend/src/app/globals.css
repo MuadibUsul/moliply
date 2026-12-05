@@ -740,7 +740,19 @@ body {
     @apply lg:sticky lg:top-24;
   }
 
-  /* Admin console crisp high-contrast surfaces */
+  /* Admin console crisp high-contrast surfaces & dark-mode modal token scope */
+  .admin-shell {
+    --page: #060b14;
+    --panel: #0a1322;
+    --panel-2: #101d32;
+    --ink: #f1f5f9;
+    --ink-2: #cbd5e1;
+    --ink-3: #94a3b8;
+    --line: rgba(255, 255, 255, 0.12);
+    --accent: #38bdf8;
+    --accent-ink: #041421;
+    --accent-soft: rgba(56, 189, 248, 0.14);
+  }
   .table-shell {
     @apply overflow-hidden rounded-2xl border border-white/[0.08] bg-[#091220]/90;
   }
