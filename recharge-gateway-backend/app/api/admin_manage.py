@@ -1410,6 +1410,14 @@ def admin_update_product(
         product.name = payload.name.strip()
     if payload.subtitle is not None:
         product.subtitle = payload.subtitle.strip()
+    if payload.category is not None:
+        product.category = ProductCategory(payload.category)
+    if payload.brand is not None:
+        product.brand = payload.brand.strip()
+    if payload.logo_key is not None:
+        product.logo_key = payload.logo_key.strip()
+    if payload.sort_order is not None:
+        product.sort_order = payload.sort_order
     if payload.price is not None:
         product.price = Decimal(str(payload.price))
     if payload.original_price is not None:
@@ -1426,6 +1434,17 @@ def admin_update_product(
         product.base_sales_count = payload.base_sales_count
     if payload.fulfillment_strategy is not None:
         product.fulfillment_strategy = FulfillmentStrategy(payload.fulfillment_strategy)
+
+    # Keep single-variant price/original_price in lockstep with product.price so
+    # storefront detail pages and checkout never charge a stale variant price.
+    if len(product.variants) == 1:
+        sole_variant = product.variants[0]
+        if payload.price is not None:
+            sole_variant.price = product.price
+        if payload.original_price is not None:
+            sole_variant.original_price = product.original_price
+        db.add(sole_variant)
+
     db.add(product)
     db.add(
         AuditLog(
@@ -1434,12 +1453,13 @@ def admin_update_product(
             entity_type="product",
             entity_id=str(product.id),
             detail=(
-                f"active={product.active} base_sales={product.base_sales_count} "
-                f"strategy={product.fulfillment_strategy.value}"
+                f"active={product.active} price={product.price} "
+                f"base_sales={product.base_sales_count} strategy={product.fulfillment_strategy.value}"
             ),
         )
     )
     db.commit()
+    db.refresh(product)
     return {"item": serialize_product(db, product)}
 
 
@@ -1783,10 +1803,16 @@ def admin_create_product(
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ) -> dict:
+    import re
+
     slug = payload.slug.strip().lower()
+    if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,94}[a-z0-9])?", slug):
+        raise HTTPException(status_code=400, detail="商品 slug 仅支持小写字母、数字和连字符（-）")
     if db.query(Product.id).filter(Product.slug == slug).first():
         raise HTTPException(status_code=409, detail="商品 slug 已存在")
     sku_enum = None
+    if payload.delivery_type == "ACTIVATION_CODE" and not (payload.sku_type or "").strip():
+        raise HTTPException(status_code=400, detail="激活码商品必须选择 SKU")
     if payload.sku_type:
         try:
             sku_enum = SkuType(payload.sku_type)
@@ -1807,6 +1833,8 @@ def admin_create_product(
         warranty=payload.warranty.strip(),
         delivery_note=payload.delivery_note.strip(),
         description=payload.description.strip(),
+        base_sales_count=payload.base_sales_count,
+        sort_order=payload.sort_order,
         active=True,
     )
     db.add(product)
@@ -1856,20 +1884,33 @@ def admin_update_variant(
     if payload.active is not None:
         variant.active = payload.active
     db.add(variant)
+    db.flush()
+
+    product = db.get(Product, variant.product_id)
+    if product is not None:
+        active_variants = [v for v in product.variants if v.active]
+        if active_variants:
+            cheapest = min(active_variants, key=lambda v: v.price)
+            product.price = cheapest.price
+            product.original_price = cheapest.original_price
+            db.add(product)
+
     db.add(
         AuditLog(
             actor=admin.get("sub", "admin"),
             action="variant.update",
             entity_type="product_variant",
             entity_id=str(variant.id),
-            detail=f"price={variant.price} active={variant.active}",
+            detail=f"price={variant.price} months={variant.months} active={variant.active}",
         )
     )
     db.commit()
     return {
         "id": variant.id,
         "label": variant.label,
+        "months": variant.months,
         "price": float(variant.price),
+        "original_price": float(variant.original_price) if variant.original_price else None,
         "active": variant.active,
     }
 

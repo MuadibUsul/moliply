@@ -186,6 +186,7 @@ def serialize_product(db: Session | None, product: Product, include_stock: bool 
         "features": product.features or [],
         "faq": product.faq or [],
         "active": product.active,
+        "sort_order": product.sort_order,
         "fulfillment_strategy": product.fulfillment_strategy.value,
         "variants": [serialize_variant(v) for v in product.variants if v.active],
         "stock": stock,

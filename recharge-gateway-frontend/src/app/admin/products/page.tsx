@@ -160,8 +160,15 @@ export default function AdminProductsPage() {
                     <td className="text-[11px] text-slate-300">{formatMoney(product.price)}</td>
                     <td>
                       <span className={`text-[11px] ${(product.stock || 0) > 0 ? "text-slate-300" : "text-rose-300"}`}>
-                        {product.delivery_type === "ACCOUNT_CREDENTIALS" ? product.account_stock : product.stock}
+                        {product.fulfillment_strategy === "RELAY_API_KEY" ? "无限" : (product.stock ?? 0)}
                       </span>
+                      {product.delivery_type === "ACCOUNT_CREDENTIALS" &&
+                        product.fulfillment_strategy !== "STOCK" &&
+                        product.fulfillment_strategy !== "RELAY_API_KEY" && (
+                          <span className="ml-1.5 text-[9px] text-slate-600">
+                            (本地 {product.account_stock})
+                          </span>
+                        )}
                     </td>
                     <td className="text-[10px] text-slate-500">{formatNumber(product.sold_count)}</td>
                     <td>
