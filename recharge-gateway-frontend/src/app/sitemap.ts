@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { GUIDES } from "@/config/guides";
 import { getSsrApiOrigin } from "@/lib/ssr";
 import type { ProductsResponse } from "@/lib/types";
 
@@ -17,6 +18,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/products/category/software`, lastModified: todayIso, changeFrequency: "daily", priority: 0.88 },
     { url: `${base}/products/category/digital`, lastModified: todayIso, changeFrequency: "daily", priority: 0.88 },
     { url: `${base}/redeem`, lastModified: todayIso, changeFrequency: "weekly", priority: 0.85 },
+    { url: `${base}/guides`, lastModified: todayIso, changeFrequency: "weekly", priority: 0.85 },
+    ...GUIDES.map((g) => ({
+      url: `${base}/guides/${g.slug}`,
+      lastModified: g.updatedAt,
+      changeFrequency: "weekly" as const,
+      priority: 0.8,
+    })),
     { url: `${base}/help`, lastModified: todayIso, changeFrequency: "weekly", priority: 0.75 },
     { url: `${base}/status`, lastModified: todayIso, changeFrequency: "hourly", priority: 0.65 },
   ];

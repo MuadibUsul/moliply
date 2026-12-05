@@ -100,7 +100,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               legalName: BRAND.companyName,
               url: BRAND.storeUrl,
               logo: `${BRAND.storeUrl}/icon.svg`,
-              sameAs: [BRAND.gatewayUrl],
+              sameAs: [BRAND.gatewayUrl, "https://github.com/MuadibUsul"],
             }),
           }}
         />

@@ -44,6 +44,7 @@ export function SiteFooter() {
           <div>
             <p className="label-mono mb-2.5 text-[#7DD3FC]">SUPPORT</p>
             <div className="grid gap-1.5 text-[14px]">
+              <Link href="/guides" className="text-[#8AB6D0] hover:text-white">实战指南</Link>
               {FOOTER_LINKS.map((link) => (
                 <Link key={link.label} href={link.href} className="text-[#8AB6D0] hover:text-white">
                   {link.label}

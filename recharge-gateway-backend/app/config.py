@@ -301,6 +301,7 @@ class Settings(BaseSettings):
     jit_fulfillment_enabled: bool = True
     trusted_proxies: str = "127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
     log_format: str = "text"  # text | json
+    indexnow_key: str = ""
 
     @property
     def trusted_proxy_list(self) -> list[str]:

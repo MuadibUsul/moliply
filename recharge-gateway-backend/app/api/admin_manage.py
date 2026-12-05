@@ -1460,6 +1460,9 @@ def admin_update_product(
     )
     db.commit()
     db.refresh(product)
+    from app.services import indexnow
+
+    indexnow.ping_urls([f"/products/{product.slug}", "/products", "/sitemap.xml", "/llms.txt"])
     return {"item": serialize_product(db, product)}
 
 
@@ -1860,6 +1863,9 @@ def admin_create_product(
     )
     db.commit()
     db.refresh(product)
+    from app.services import indexnow
+
+    indexnow.ping_urls([f"/products/{product.slug}", "/products", "/sitemap.xml", "/llms.txt"])
     return {"product": serialize_product(db, product)}
 
 

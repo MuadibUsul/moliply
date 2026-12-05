@@ -1,4 +1,5 @@
 import { BRAND } from "@/config/brand";
+import { GUIDES } from "@/config/guides";
 import { ssrFetchInitialCatalog } from "@/lib/ssr";
 
 export const revalidate = 300;
@@ -31,6 +32,8 @@ export async function GET() {
     `- [软件订阅与开发工具专区](${BRAND.storeUrl}/products/category/software): AI 编程与生产力软件订阅`,
     `- [数字商品与 API 算力专区](${BRAND.storeUrl}/products/category/digital): 统一 API 额度与 Non-VoIP 接码`,
     `- [免密自助充能中心](${BRAND.storeUrl}/redeem): MOLI 激活码在线验证、充能进度追踪与自助接码工作台`,
+    `- [AI 会员与接码实战指南](${BRAND.storeUrl}/guides): 免密充能安全原理、成品号防封、Session 提取与 Non-VoIP 接码教程`,
+    ...GUIDES.map((g) => `  - [${g.title}](${BRAND.storeUrl}/guides/${g.slug})`),
     `- [帮助中心与售后质保政策](${BRAND.storeUrl}/help): Session 提取教程、30 天按日折算质保、服务条款与隐私政策`,
     `- [平台实时运行状态](${BRAND.storeUrl}/status): 商城、AI 网关、Claude 号池与履约集群 SLA 监控`,
     `- [完整商品参数与 FAQ 上下文 (llms-full.txt)](${BRAND.storeUrl}/llms-full.txt): 供大模型深度检索的完整规格文档`,
