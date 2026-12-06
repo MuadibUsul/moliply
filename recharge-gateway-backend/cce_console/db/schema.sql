@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS payment_batches (
 -- are decided exactly once, at creation, and never regenerated.
 CREATE TABLE IF NOT EXISTS profiles (
     profile_id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL DEFAULT 'claude' CHECK(provider IN ('claude', 'openai', 'gemini')),
     batch_id TEXT,
     local_proxy_port INTEGER UNIQUE NOT NULL,
     upstream_proxy_url TEXT NOT NULL,
@@ -24,6 +25,9 @@ CREATE TABLE IF NOT EXISTS profiles (
     fingerprint_json TEXT NOT NULL,
     geo_json TEXT,
     claude_credentials_enc BLOB,
+    oauth_tokens_enc BLOB,
+    relay_channel_id INTEGER,
+    relay_synced_at TIMESTAMP,
     status TEXT DEFAULT 'IDLE' CHECK(status IN ('IDLE', 'BUSY', 'COOLDOWN', 'AUTH_EXPIRED', 'PROXY_DEAD', 'BANNED')),
     active_session_id TEXT,
     -- Lease clock: set when a session is claimed and refreshed on every
@@ -80,6 +84,7 @@ CREATE INDEX IF NOT EXISTS idx_cards_status ON subscription_cards(status);
 -- know how the account was obtained.
 CREATE TABLE IF NOT EXISTS account_jobs (
     profile_id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL DEFAULT 'claude' CHECK(provider IN ('claude', 'openai', 'gemini')),
     email TEXT NOT NULL DEFAULT '',
     password_enc BLOB,
     gmail_app_password_enc BLOB,

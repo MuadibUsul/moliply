@@ -28,6 +28,11 @@ IMAP_HOST = "imap.gmail.com"
 IMAP_PORT = 993
 # Anthropic signup mail arrives from these; matched as a substring of From.
 SENDER_FILTERS = ("anthropic", "claude.ai", "claude.com")
+PROVIDER_SENDERS: dict[str, tuple[str, ...]] = {
+    "claude": SENDER_FILTERS,
+    "openai": ("openai", "chatgpt", "tm.openai.com"),
+    "gemini": ("google", "accounts.google.com"),
+}
 CODE_RE = re.compile(r"\b(\d{6})\b")
 
 
@@ -81,15 +86,16 @@ def extract_code(
     *,
     since: datetime | None = None,
     now: datetime | None = None,
+    sender_filters: tuple[str, ...] = SENDER_FILTERS,
 ) -> VerificationCode | None:
-    """Return a fresh Anthropic code from one raw RFC822 message, if present.
+    """Return a fresh verification code from one raw RFC822 message, if present.
 
     Year-like numbers are skipped because a mail body often contains one, and a
     six-digit "2026" would otherwise win.
     """
     message = email.message_from_bytes(raw)
     sender = _decode(message.get("From", "")).lower()
-    if not any(marker in sender for marker in SENDER_FILTERS):
+    if sender_filters and not any(marker in sender for marker in sender_filters):
         return None
 
     received_at: datetime | None = None
@@ -128,9 +134,16 @@ def _imap_since(value: datetime) -> str:
 
 
 class GmailReader:
-    def __init__(self, address: str, app_password: str) -> None:
+    def __init__(
+        self,
+        address: str,
+        app_password: str,
+        *,
+        sender_filters: tuple[str, ...] = SENDER_FILTERS,
+    ) -> None:
         self.address = address
         self.app_password = app_password.replace(" ", "")
+        self.sender_filters = sender_filters
 
     def fetch_latest_code(self, since: datetime) -> VerificationCode | None:
         if not (self.address and self.app_password):
@@ -156,7 +169,7 @@ class GmailReader:
                         break
                 if raw is None:
                     continue
-                found = extract_code(raw, since=since)
+                found = extract_code(raw, since=since, sender_filters=self.sender_filters)
                 if found:
                     return found
             return None

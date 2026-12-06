@@ -645,14 +645,27 @@ function renderList() {
   restoreDrafts();
 }
 
+const PROVIDER_META = {
+  claude: { label: "Claude Pro", short: "Claude", color: "#d97757" },
+  openai: { label: "ChatGPT Plus", short: "ChatGPT", color: "#10a37f" },
+  gemini: { label: "Gemini AI Pro", short: "Gemini", color: "#4285f4" },
+};
+function provMeta(p) {
+  return PROVIDER_META[String(p?.provider || "claude").toLowerCase()] || PROVIDER_META.claude;
+}
+
 function acctCard(p) {
   const k = classify(p);
   const id = esc(p.profile_id);
+  const pm = provMeta(p);
   const running = STORE.status?.worker?.running_profile === p.profile_id;
+  const relayBadge = p.relay_channel_id
+    ? ` · <span style="color:#34d399">🌐 已入 moliply.com 号池 #${esc(String(p.relay_channel_id))}</span>`
+    : "";
   const head = `<div class="acct-top">
       <div class="who">
-        <div class="email">${esc(p.email || p.profile_id)}</div>
-        <div class="meta">编号 ${id}${p.expected_ip ? ` · 出口 ${esc(p.expected_ip)}` : ""}</div>
+        <div class="email"><span style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;margin-right:6px;background:${pm.color}22;color:${pm.color};border:1px solid ${pm.color}55">${pm.short}</span>${esc(p.email || p.profile_id)}</div>
+        <div class="meta">编号 ${id}${p.expected_ip ? ` · 出口 ${esc(p.expected_ip)}` : ""}${relayBadge}</div>
       </div>
       <span class="badge ${k.badge[1]}">${esc(k.badge[0])}</span>
     </div>`;
@@ -791,9 +804,15 @@ function friendlyShort(text) {
 
 function readyBody(p) {
   const id = esc(p.profile_id);
+  const pm = provMeta(p);
+  const isClaude = (p.provider || "claude") === "claude";
+  const syncedNote = p.relay_channel_id
+    ? `<div style="margin-top:4px;color:#34d399;font-size:12.5px">✅ 已连同专属住宅代理同步至 <b>moliply.com</b> 自营号池（通道 #${esc(String(p.relay_channel_id))}，单并发防封保护已开启）。</div>`
+    : "";
   return {
-    body: `<div class="say">账号已开通 Claude Pro，<b>可以交付给客户</b>。商城有人下单时会自动分配给他；也可以手动交付。</div>`,
-    actions: `<button class="btn btn-ok" data-act="deliver" data-id="${id}">交付给客户 →</button>`,
+    body: `<div class="say">账号已开通 <b>${esc(pm.label)}</b> 并固化登录凭证。可一键推入 <b>moliply.com</b> 中转号池供重度用户调用${isClaude ? "，或作为成品号交付给商城客户" : ""}。${syncedNote}</div>`,
+    actions: `<button class="btn btn-primary" data-act="pushrelay" data-id="${id}">${p.relay_channel_id ? "🔄 更新同步至 moliply.com" : "🚀 推入 moliply.com 号池"}</button>
+      ${isClaude ? `<button class="btn btn-ok" data-act="deliver" data-id="${id}">交付给商城客户 →</button>` : ""}`,
   };
 }
 
@@ -815,6 +834,8 @@ function moreMenu(p, k) {
   const items = [];
   if (p.job_stage && p.job_stage !== "ready" && k.group !== "auto") items.push(["resume", "重新跑一遍自动流程"]);
   if (k.group === "todo" || k.group === "ready") items.push(["toggleproxy", "更换代理"]);
+  if (p.has_credentials) items.push(["pushrelay", "同步凭证与住宅代理到 moliply.com"]);
+  items.push(["sync", "重新自动提取 OAuth 凭证"]);
   items.push(["importcred", "手动导入已有凭证（.claude）"]);
   items.push(["add-backup-egress", "添加同区备用出口代理"]);
   items.push(["stealth", "检查网络环境是否正常"]);
@@ -874,10 +895,21 @@ async function onAction(act, id) {
       return;
     }
     if (act === "fasttrack") {
-      if (!confirm("确定跳过剩余养号时间，现在立刻绑卡为该账号开通 Claude Pro 吗？")) return;
+      const pm = provMeta(p);
+      if (!confirm(`确定跳过剩余养号时间，现在立刻绑卡为该账号开通 ${pm.label} 吗？`)) return;
       apiFetch(`/admin/jobs/${enc(id)}/fast-track`, { method: "POST" }).then(refreshAll).catch(refreshAll);
-      toast("⚡ 已开始出池绑卡开通 Pro，请稍候…", "ok");
+      toast(`⚡ 已开始出池绑卡开通 ${pm.label}，请稍候…`, "ok");
       setTimeout(refreshAll, 1500);
+      return;
+    }
+    if (act === "pushrelay") {
+      toast("正在将账号 OAuth 凭证与专属静态住宅代理同步至 moliply.com…");
+      const r = await apiFetch(`/admin/profiles/${enc(id)}/push-to-relay`, {
+        method: "POST",
+        body: JSON.stringify({ group_slug: "owner-subscriptions", activate: true, max_concurrency: 1, sticky_ttl_seconds: 1800 }),
+      });
+      toast(`✅ 已入池 moliply.com（通道 #${r.channel_id} · 单并发防封 + 专属代理已锁死）`, "ok");
+      refreshAll();
       return;
     }
     if (act === "sync") {
@@ -1155,7 +1187,24 @@ const DRAWERS = {
       tpl: STORE.drafts.importTpl || "",
       warmupDays: STORE.drafts.warmupDays ?? 3,
       planMode: STORE.drafts.planMode || "free_pool",
+      provider: STORE.drafts.importProvider || "claude",
       rows: [],
+    };
+    const providerSelector = () => `
+      <div class="field" style="margin-bottom:14px">
+        <label>目标 AI 平台（支持同一 Gmail + 同一美国静态住宅 IP 跨三平台“一邮三吃”独立养号）</label>
+        <div class="seg" id="p-provider">
+          <button type="button" data-prov="claude" class="${st.provider === "claude" ? "on" : ""}">🟣 Claude Pro / Max</button>
+          <button type="button" data-prov="openai" class="${st.provider === "openai" ? "on" : ""}">🟢 ChatGPT Plus / Pro</button>
+          <button type="button" data-prov="gemini" class="${st.provider === "gemini" ? "on" : ""}">🔵 Gemini AI Pro（导入现成 Gmail 登录）</button>
+        </div>
+      </div>`;
+    const wireProvider = () => {
+      body().querySelectorAll("[data-prov]").forEach((b) => b.onclick = () => {
+        st.provider = b.dataset.prov;
+        STORE.drafts.importProvider = st.provider;
+        st.mode === "single" ? renderSingle() : s1();
+      });
     };
     const warmupSelector = () => `
       <div class="field" style="margin-top:14px">
@@ -1191,9 +1240,9 @@ const DRAWERS = {
 
     const renderSingle = () => {
       const avail = STORE.status?.cards?.available || 0;
-      body().innerHTML = `${modeBar()}
-        ${!avail ? `<div class="box warnbox"><p>⚠️ 目前可用充值卡为 0 张。您可以先添加账号，但记得补充充值卡才能自动开通 Pro。</p></div>` : ""}
-        <div class="box tip"><p>把要开通的 Gmail 和住宅代理填在下面，先点测试按钮确认能用，再点底部按钮即可全自动开号。</p></div>
+      body().innerHTML = `${modeBar()}${providerSelector()}
+        ${!avail ? `<div class="box warnbox"><p>⚠️ 目前可用充值卡为 0 张。您可以先添加账号，但记得补充充值卡才能自动开通订阅。</p></div>` : ""}
+        <div class="box tip"><p>${st.provider === "gemini" ? "Gemini 模式直接登录您导入的现成 Google 账号（不硬刚注册新 Gmail），固化指纹与住宅 IP 后自动养号、开 Google One AI Pro 并提取 CLI OAuth 凭证。" : "把要开通的 Gmail 和住宅代理填在下面，先点测试按钮确认能用，再点底部按钮即可全自动开号。"}</p></div>
         <div class="field">
           <label>① Gmail 邮箱地址</label>
           <input id="s-email" placeholder="example@gmail.com" value="${esc(st.email)}">
@@ -1219,6 +1268,7 @@ const DRAWERS = {
           <div class="flowmap"><span>① 纯净 ISP 校验 + 注册白号</span><em>→</em><span>② 养号池每天自然对话 (${st.warmupDays}天)</span><em>→</em><span>③ ${st.planMode === "free_pool" ? "在池待命（随时一键开Pro）" : "同州邮编绑卡开 Pro + 取凭证"}</span></div>
         </div>`;
       wireMode();
+      wireProvider();
       wireWarmup();
       $("#s-email").oninput = (e) => { st.email = e.target.value.trim(); STORE.drafts.sEmail = st.email; };
       $("#s-pw").oninput = (e) => { st.pw = e.target.value; STORE.drafts.sPw = st.pw; };
@@ -1267,6 +1317,7 @@ const DRAWERS = {
               proxy_template: "",
               warmup_days: st.warmupDays,
               plan: st.planMode,
+              provider: st.provider,
             }),
           });
           if (r.failed?.length) {
@@ -1291,7 +1342,7 @@ const DRAWERS = {
 
     const s1 = () => {
       st.step = 1;
-      body().innerHTML = `${modeBar()}${wiz()}
+      body().innerHTML = `${modeBar()}${providerSelector()}${wiz()}
         <div class="box tip"><h4>每行一个账号，用英文逗号隔开：</h4>
           <p><code>邮箱, Gmail应用专用密码, 代理地址</code></p>
           <p class="hint" style="color:#b9c8ea">可以直接从 Excel 复制多行粘贴。出口 IP 不用填，系统自动识别。</p></div>
@@ -1306,6 +1357,7 @@ acct2@gmail.com,qrst uvwx yzab cdef,socks5://user:pass@5.6.7.8:1080">${esc(st.te
           <div class="flowmap"><span>① 纯净度校验 + 注册</span><em>→</em><span>② 养号池每天自然对话 (${st.warmupDays}天)</span><em>→</em><span>③ ${st.planMode === "free_pool" ? "作为成熟白号存池待命" : "自动绑卡开 Pro + 取凭证"}</span></div>
           <p class="hint">全程自动。养号期间不会消耗充值卡，养满后才会绑卡开 Pro。</p></div>`;
       wireMode();
+      wireProvider();
       wireWarmup();
       $("#d-import").addEventListener("input", (e) => { st.text = e.target.value; STORE.drafts.importText = st.text; });
       $("#d-tpl").addEventListener("input", (e) => { st.tpl = e.target.value; STORE.drafts.importTpl = st.tpl; });
@@ -1367,6 +1419,7 @@ acct2@gmail.com,qrst uvwx yzab cdef,socks5://user:pass@5.6.7.8:1080">${esc(st.te
               proxy_template: st.tpl.trim(),
               warmup_days: st.warmupDays,
               plan: st.planMode,
+              provider: st.provider,
             }),
           });
           STORE.drafts.importText = ""; STORE.drafts.importTpl = "";

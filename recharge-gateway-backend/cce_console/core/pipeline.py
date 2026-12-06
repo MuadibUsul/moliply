@@ -18,12 +18,12 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
-from core import card_pool, signup, subscribe, warmup
+from core import card_pool, providers, signup, subscribe, warmup
 from core.browser_pool import BrowserPoolError
 from core.crypto import decrypt_blob, encrypt_blob
 from core.mail_reader import GmailReader, MailError
 from core.profile_manager import ProfileError
-from core.proxy_inspector import ProxyKillSwitchError
+from core.proxy_inspector import ProxyKillSwitchError, is_datacenter_or_dirty_isp
 from db.database import Database
 
 logger = logging.getLogger(__name__)
@@ -45,6 +45,7 @@ class ImportRow:
     plan: str = "pro"
     password: str = ""
     warmup_days: int | None = None
+    provider: str = "claude"
 
 
 def _looks_like_proxy(cell: str) -> bool:
@@ -52,21 +53,30 @@ def _looks_like_proxy(cell: str) -> bool:
     return "://" in cell or "@" in cell
 
 
-def _profile_id_for(email: str) -> str:
-    """Derive a stable, filename-safe profile id from the mailbox."""
+def _profile_id_for(email: str, provider: str = "claude") -> str:
+    """Derive a stable, filename-safe profile id from the mailbox + provider."""
     base = re.sub(r"[^a-z0-9]+", "-", email.split("@")[0].lower()).strip("-")[:40] or "acct"
-    return base
+    norm = providers.normalize_provider(provider)
+    if norm == "claude":
+        return base
+    return f"{base[:32]}-{norm}"
 
 
-def parse_import(text: str, *, default_proxy_template: str = "") -> tuple[list[ImportRow], list[str]]:
-    """Parse pasted rows of `email,app_password[,ip[,proxy[,plan]]]`.
+def parse_import(
+    text: str,
+    *,
+    default_proxy_template: str = "",
+    default_provider: str = "claude",
+) -> tuple[list[ImportRow], list[str]]:
+    """Parse pasted rows of `email,app_password[,ip[,proxy[,plan[,password[,provider]]]]]`.
 
     A trailing template can build the proxy URL from the IP, so the common case
     (one static proxy per IP, same port/user) is one column instead of five.
     """
+    base_provider = providers.normalize_provider(default_provider)
     rows: list[ImportRow] = []
     errors: list[str] = []
-    seen: set[str] = set()
+    seen: set[tuple[str, str]] = set()
     for number, raw in enumerate((text or "").splitlines(), start=1):
         line = raw.strip()
         if not line or line.startswith("#"):
@@ -76,11 +86,17 @@ def parse_import(text: str, *, default_proxy_template: str = "") -> tuple[list[I
         if "@" not in email:
             errors.append(f"第 {number} 行：邮箱格式无效")
             continue
-        if email in seen:
-            errors.append(f"第 {number} 行：邮箱重复（{email}）")
+        raw_prov = parts[6] if len(parts) >= 7 and parts[6] else base_provider
+        try:
+            row_provider = providers.normalize_provider(raw_prov)
+        except ValueError:
+            errors.append(f"第 {number} 行：不支持的平台 {raw_prov!r}（仅支持 claude/openai/gemini）")
+            continue
+        if (email, row_provider) in seen:
+            errors.append(f"第 {number} 行：同平台邮箱重复（{email} / {row_provider}）")
             continue
         if len(parts) < 2 or not parts[1]:
-            errors.append(f"第 {number} 行：缺少 Gmail 应用专用密码")
+            errors.append(f"第 {number} 行：缺少 Gmail 应用专用密码/登录密码")
             continue
         ip = parts[2] if len(parts) >= 3 else ""
         proxy = parts[3] if len(parts) >= 4 else ""
@@ -94,9 +110,7 @@ def parse_import(text: str, *, default_proxy_template: str = "") -> tuple[list[I
         if not proxy:
             errors.append(f"第 {number} 行：缺少代理地址，且未配置模板")
             continue
-        # An omitted IP is legal: the importer probes the proxy for it. What is
-        # not legal is neither column, which the branch above already caught.
-        seen.add(email)
+        seen.add((email, row_provider))
         rows.append(
             ImportRow(
                 email=email,
@@ -105,6 +119,7 @@ def parse_import(text: str, *, default_proxy_template: str = "") -> tuple[list[I
                 proxy_url=proxy,
                 plan=(parts[4] if len(parts) >= 5 and parts[4] else "pro"),
                 password=parts[5] if len(parts) >= 6 else "",
+                provider=row_provider,
             )
         )
     return rows, errors
@@ -126,23 +141,36 @@ async def create_job(
     *,
     warmup_days: int | None = None,
 ) -> dict[str, Any]:
-    """Create the profile and its job row. Idempotent per mailbox."""
-    existing = await db.fetch_one("SELECT * FROM account_jobs WHERE lower(email) = ?", (row.email,))
+    """Create the profile and its job row. Idempotent per (mailbox, provider)."""
+    norm_provider = providers.normalize_provider(row.provider)
+    existing = await db.fetch_one(
+        "SELECT * FROM account_jobs WHERE lower(email) = ? AND COALESCE(provider, 'claude') = ?",
+        (row.email, norm_provider),
+    )
     if existing is not None:
-        raise PipelineError(f"{row.email} 已在流程中（阶段 {existing['stage']}）")
+        raise PipelineError(f"{row.email} ({norm_provider}) 已在流程中（阶段 {existing['stage']}）")
 
-    profile_id = _profile_id_for(row.email)
+    base_pid = _profile_id_for(row.email, norm_provider)
+    profile_id = base_pid
     suffix = 1
     while await db.get_profile(profile_id) is not None:
         suffix += 1
-        profile_id = f"{_profile_id_for(row.email)}-{suffix}"
+        profile_id = f"{base_pid}-{suffix}"
 
     try:
-        await profiles.create_profile(
-            profile_id=profile_id,
-            upstream_proxy_url=row.proxy_url,
-            expected_ip=row.ip,
-        )
+        try:
+            await profiles.create_profile(
+                profile_id=profile_id,
+                upstream_proxy_url=row.proxy_url,
+                expected_ip=row.ip,
+                provider=norm_provider,
+            )
+        except TypeError:
+            await profiles.create_profile(
+                profile_id=profile_id,
+                upstream_proxy_url=row.proxy_url,
+                expected_ip=row.ip,
+            )
     except ProfileError as exc:
         raise PipelineError(str(exc)) from exc
 
@@ -155,10 +183,11 @@ async def create_job(
     password = row.password or _password_for(row.email)
     await db.execute(
         "INSERT INTO account_jobs"
-        " (profile_id, email, password_enc, gmail_app_password_enc, plan, stage, warmup_days, warmup_completed, next_action_at)"
-        " VALUES (?, ?, ?, ?, ?, 'queued', ?, 0, NULL)",
+        " (profile_id, provider, email, password_enc, gmail_app_password_enc, plan, stage, warmup_days, warmup_completed, next_action_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, 0, NULL)",
         (
             profile_id,
+            norm_provider,
             row.email,
             encrypt_blob(password.encode(), associated=profile_id.encode()),
             encrypt_blob(row.app_password.encode(), associated=profile_id.encode()),
@@ -177,6 +206,7 @@ def _public_job(row: dict[str, Any] | None) -> dict[str, Any] | None:
     w_days = row.get("warmup_days")
     return {
         "profile_id": row["profile_id"],
+        "provider": str(row.get("provider") or "claude"),
         "email": row["email"],
         "plan": row["plan"],
         "stage": row["stage"],
@@ -324,20 +354,22 @@ async def _drive(
     fast_track: bool = False,
 ) -> dict[str, Any]:
     """The remote half of a job; runs inside an open browser context."""
+    driver = providers.get_driver(str(job.get("provider") or "claude"))
     profile_geo = await db.get_profile_geo(profile_id)
     if not already_registered and warmup.strict_isp_proxy_enabled():
-        if isinstance(profile_geo, dict) and profile_geo.get("is_hosting"):
+        dirty_isp, dirty_reason = is_datacenter_or_dirty_isp(profile_geo)
+        if dirty_isp:
             await _set_stage(
                 db,
                 profile_id,
                 HUMAN,
-                note="防风控拦截：检测到当前代理为机房/云主机 IP（极易触发 KYC 或秒封），请更换为美国静态原生 ISP 住宅代理后再试",
+                note=f"防风控拦截：{dirty_reason}（极易触发 KYC 或秒封），请更换为美国静态原生 ISP 住宅代理后再试",
             )
             return _public_job(await db.fetch_one("SELECT * FROM account_jobs WHERE profile_id = ?", (profile_id,))) or {}
 
     if not already_registered:
         await _set_stage(db, profile_id, "registering")
-        outcome = await signup.run_signup(
+        outcome = await driver.signup_or_login(
             page,
             email=email,
             password=password,
@@ -357,7 +389,7 @@ async def _drive(
 
     if not fast_track and w_done < w_days:
         round_no = w_done + 1
-        w_res = await warmup.run_warmup_session(page, round_index=round_no)
+        w_res = await driver.run_warmup(page, round_index=round_no)
         if not w_res.get("ok") and "登录态已失效" in str(w_res.get("reason") or ""):
             await _set_stage(db, profile_id, HUMAN, note=str(w_res.get("reason")))
             return _public_job(await db.fetch_one("SELECT * FROM account_jobs WHERE profile_id = ?", (profile_id,))) or {}
@@ -400,7 +432,7 @@ async def _drive(
     target_plan = "pro" if plan in {"", "free_pool"} else plan
     await _set_stage(db, profile_id, "subscribing")
     try:
-        sub = await subscribe.run_subscribe(page, card=leased.as_dict(), plan=target_plan)
+        sub = await driver.run_subscribe(page, card=leased.as_dict(), plan=target_plan)
     except Exception as exc:  # noqa: BLE001
         await card_pool.release_card(db, leased.card_id)
         await _set_stage(db, profile_id, HUMAN, note=f"订阅异常：{exc.__class__.__name__}")
@@ -418,20 +450,26 @@ async def _drive(
         await _set_stage(db, profile_id, HUMAN, note=f"注册成功，订阅失败：{sub.message}")
         return _public_job(await db.fetch_one("SELECT * FROM account_jobs WHERE profile_id = ?", (profile_id,))) or {}
 
-    # The account is paid for; capture its CLI credentials while the session is
-    # fresh. A credential failure is still deliverable-by-hand, so it only warns.
+    # The account is paid for; capture its CLI/OAuth credentials while the session is fresh.
     try:
-        try:
-            await pool.sync_claude_cli_credentials(profile_id, email=email, context=context)
-        except TypeError:
-            await pool.sync_claude_cli_credentials(profile_id, email=email)
-        await _set_stage(db, profile_id, "ready")
+        cap = await driver.capture_credentials(
+            db, pool, profile_id, email=email, page=page, context=context
+        )
+        if cap.ok:
+            await _set_stage(db, profile_id, "ready", note=cap.message)
+        else:
+            await _set_stage(
+                db,
+                profile_id,
+                HUMAN,
+                note=f"已订阅 ({driver.label})，但自动取凭证未完成：{cap.message}",
+            )
     except Exception as exc:  # noqa: BLE001
         await _set_stage(
             db,
             profile_id,
             HUMAN,
-            note=f"已订阅 Pro，但取凭证失败：{exc.__class__.__name__}，可点「同步凭证」重试",
+            note=f"已订阅 ({driver.label})，但取凭证失败：{exc.__class__.__name__}，可点「同步凭证」重试",
         )
     final = await db.fetch_one("SELECT * FROM account_jobs WHERE profile_id = ?", (profile_id,))
     return _public_job(final) or {}
@@ -441,16 +479,17 @@ def _now_utc_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
-async def pool_inventory_summary(db: Database) -> dict[str, int]:
-    """Summarize ready Pro stock vs. mature free accounts vs. warming free accounts."""
-    now_iso = _now_utc_iso()
+async def _provider_inventory_counts(db: Database, provider: str, now_iso: str) -> dict[str, int]:
     ready_row = await db.fetch_one(
         """
         SELECT COUNT(*) AS n
         FROM profiles p
         WHERE p.status = 'IDLE'
-          AND p.claude_credentials_enc IS NOT NULL
-          AND length(p.claude_credentials_enc) > 1
+          AND COALESCE(p.provider, 'claude') = ?
+          AND (
+              (p.claude_credentials_enc IS NOT NULL AND length(p.claude_credentials_enc) > 1)
+              OR (p.oauth_tokens_enc IS NOT NULL AND length(p.oauth_tokens_enc) > 1)
+          )
           AND NOT EXISTS (
               SELECT 1 FROM delivery_keys k
               WHERE k.profile_id = p.profile_id
@@ -458,7 +497,7 @@ async def pool_inventory_summary(db: Database) -> dict[str, int]:
                 AND k.expires_at > ?
           )
         """,
-        (now_iso,),
+        (provider, now_iso),
     )
     mature_row = await db.fetch_one(
         """
@@ -467,33 +506,62 @@ async def pool_inventory_summary(db: Database) -> dict[str, int]:
         JOIN profiles p ON p.profile_id = j.profile_id
         WHERE j.stage = 'registered'
           AND p.status = 'IDLE'
+          AND COALESCE(j.provider, 'claude') = ?
           AND COALESCE(j.warmup_completed, 0) >= CASE WHEN COALESCE(j.warmup_days, 3) < 1 THEN 1 ELSE COALESCE(j.warmup_days, 3) END
-        """
+        """,
+        (provider,),
     )
     warming_row = await db.fetch_one(
         """
         SELECT COUNT(*) AS n
         FROM account_jobs j
         WHERE j.stage = 'registered'
+          AND COALESCE(j.provider, 'claude') = ?
           AND COALESCE(j.warmup_completed, 0) < CASE WHEN COALESCE(j.warmup_days, 3) < 1 THEN 1 ELSE COALESCE(j.warmup_days, 3) END
-        """
+        """,
+        (provider,),
     )
     in_flight_pro = await db.fetch_one(
-        "SELECT COUNT(*) AS n FROM account_jobs WHERE stage IN ('subscribing', 'subscribed')"
+        "SELECT COUNT(*) AS n FROM account_jobs WHERE stage IN ('subscribing', 'subscribed') AND COALESCE(provider, 'claude') = ?",
+        (provider,),
     )
+    relay_synced_row = await db.fetch_one(
+        "SELECT COUNT(*) AS n FROM profiles WHERE COALESCE(provider, 'claude') = ? AND relay_channel_id IS NOT NULL",
+        (provider,),
+    )
+    return {
+        "ready_pro": int(ready_row["n"] if ready_row else 0),
+        "mature_free": int(mature_row["n"] if mature_row else 0),
+        "warming_free": int(warming_row["n"] if warming_row else 0),
+        "upgrading_pro": int(in_flight_pro["n"] if in_flight_pro else 0),
+        "relay_synced": int(relay_synced_row["n"] if relay_synced_row else 0),
+    }
+
+
+async def pool_inventory_summary(db: Database, *, provider: str = "claude") -> dict[str, Any]:
+    """Summarize ready Pro stock vs. mature free accounts vs. warming free accounts."""
+    now_iso = _now_utc_iso()
+    norm = providers.normalize_provider(provider)
+    primary = await _provider_inventory_counts(db, norm, now_iso)
+    by_provider = {
+        prov: (primary if prov == norm else await _provider_inventory_counts(db, prov, now_iso))
+        for prov in providers.SUPPORTED_PROVIDERS
+    }
     target = warmup.hot_standby_target()
-    ready_pro = int(ready_row["n"] if ready_row else 0)
-    upgrading = int(in_flight_pro["n"] if in_flight_pro else 0)
-    mature_free = int(mature_row["n"] if mature_row else 0)
-    warming_free = int(warming_row["n"] if warming_row else 0)
+    ready_pro = primary["ready_pro"]
+    upgrading = primary["upgrading_pro"]
+    mature_free = primary["mature_free"]
+    warming_free = primary["warming_free"]
     deficit = max(0, target - (ready_pro + upgrading))
     return {
         "ready_pro": ready_pro,
         "mature_free": mature_free,
         "warming_free": warming_free,
         "upgrading_pro": upgrading,
+        "relay_synced": primary["relay_synced"],
         "hot_standby_target": target,
         "hot_standby_deficit": min(deficit, mature_free),
+        "by_provider": by_provider,
     }
 
 

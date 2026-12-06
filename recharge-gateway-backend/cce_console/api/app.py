@@ -27,7 +27,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket,
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
-from core import card_pool, nextgen, pipeline, warmup
+from core import card_pool, nextgen, pipeline, providers, relay_bridge, warmup
 from core.browser_pool import BrowserPool
 from core.crypto import CryptoError, decrypt_blob
 from core.lifecycle import COOLDOWN, cooldown_until, sweep_reaperable
@@ -62,6 +62,7 @@ class ProfileCreate(BaseModel):
     upstream_proxy_url: str = Field(min_length=8)
     expected_ip: str = Field(min_length=3)
     os_type: str = Field(default="macos", pattern=r"^(macos|windows|linux)$")
+    provider: str = Field(default="claude", max_length=24)
     batch_id: str | None = None
     local_proxy_port: int | None = Field(default=None, ge=10001, le=11000)
 
@@ -78,12 +79,27 @@ class ImportCredentials(BaseModel):
 
 
 class AccountImport(BaseModel):
-    """Pasted rows of `email,app_password,ip[,proxy[,plan]]`."""
+    """Pasted rows of `email,app_password,ip[,proxy[,plan[,password[,provider]]]]`."""
 
     text: str = Field(min_length=3, max_length=200_000)
     proxy_template: str = Field(default="", max_length=200)
     warmup_days: int | None = Field(default=None, ge=0, le=14)
     plan: str = Field(default="", max_length=32)
+    provider: str = Field(default="claude", max_length=24)
+
+
+class RelayPushBody(BaseModel):
+    group_slug: str = Field(default="owner-subscriptions", max_length=48)
+    activate: bool = True
+    allow_datacenter_proxy: bool = False
+    max_concurrency: int = Field(default=1, ge=1, le=5)
+    sticky_ttl_seconds: int = Field(default=1800, ge=60, le=86400)
+
+
+class RelayBatchPushBody(BaseModel):
+    provider: str | None = None
+    group_slug: str = Field(default="owner-subscriptions", max_length=48)
+    activate: bool = True
 
 
 class CardIssue(BaseModel):
@@ -695,6 +711,10 @@ def create_app() -> FastAPI:
 
     @app.post("/admin/profiles", dependencies=[admin], status_code=201)
     async def create_profile(body: ProfileCreate) -> dict[str, Any]:
+        try:
+            norm_prov = providers.normalize_provider(body.provider)
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
         record = await state.profiles.create_profile(
             profile_id=body.profile_id,
             local_proxy_port=body.local_proxy_port,
@@ -702,14 +722,24 @@ def create_app() -> FastAPI:
             expected_ip=body.expected_ip,
             os_type=body.os_type,
             batch_id=body.batch_id,
+            provider=norm_prov,
         )
         state.singbox.register(record["profile_id"], record["local_proxy_port"], body.upstream_proxy_url)
         await state.singbox.reload()
         return _public_profile(record)
 
     @app.get("/admin/profiles", dependencies=[admin])
-    async def list_profiles(status_filter: str | None = None) -> dict[str, Any]:
-        rows = await state.db.list_profiles(status_filter)
+    async def list_profiles(
+        status_filter: str | None = None,
+        provider: str | None = None,
+    ) -> dict[str, Any]:
+        norm_prov = None
+        if provider:
+            try:
+                norm_prov = providers.normalize_provider(provider)
+            except ValueError as exc:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+        rows = await state.db.list_profiles(status_filter, provider=norm_prov)
         # The account pipeline annotates each row so one list is enough: the
         # console must not show the same account twice under two statuses.
         jobs = {job["profile_id"]: job for job in await pipeline.list_jobs(state.db)}
@@ -772,6 +802,12 @@ def create_app() -> FastAPI:
         profile = await state.db.get_profile(profile_id)
         if profile is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "profile not found")
+        prof_provider = providers.normalize_provider(profile.get("provider") or "claude")
+        if prof_provider != "claude" and body.plan_tier != "env_only":
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"profile {body.profile_id} belongs to provider {prof_provider!r}; Claude launcher keys only apply to claude profiles (use push-to-relay for {prof_provider})",
+            )
         await state.db.execute(
             "UPDATE profiles SET upstream_proxy_url = ?, expected_ip = ? WHERE profile_id = ?",
             (body.upstream_proxy_url, body.expected_ip.strip(), profile_id),
@@ -826,6 +862,12 @@ def create_app() -> FastAPI:
         profile = await state.db.get_profile(profile_id)
         if profile is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "profile not found")
+        prof_provider = providers.normalize_provider(profile.get("provider") or "claude")
+        if prof_provider != "claude" and body.plan_tier != "env_only":
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"profile {body.profile_id} belongs to provider {prof_provider!r}; Claude launcher keys only apply to claude profiles (use push-to-relay for {prof_provider})",
+            )
         url = body.upstream_proxy_url if body else profile["upstream_proxy_url"]
         # Only enforce the stored IP when testing the stored URL; a pasted
         # candidate is expected to differ.
@@ -842,8 +884,55 @@ def create_app() -> FastAPI:
 
     @app.post("/admin/profiles/{profile_id}/sync-credentials", dependencies=[admin])
     async def sync_credentials(profile_id: str) -> dict[str, Any]:
-        blob = await state.pool.sync_claude_cli_credentials(profile_id)
-        return {"profile_id": profile_id, "bytes": len(blob)}
+        prof = await state.db.get_profile(profile_id)
+        if prof is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "profile not found")
+        job = await state.db.fetch_one("SELECT email FROM account_jobs WHERE profile_id = ?", (profile_id,))
+        email = str(job["email"]) if job and job.get("email") else ""
+        prov = providers.normalize_provider(prof.get("provider") or "claude")
+        driver = providers.get_driver(prov)
+        cap = await driver.capture_credentials(state.db, state.pool, profile_id, email=email)
+        refreshed = await state.db.get_profile(profile_id)
+        blob_len = len(refreshed.get("oauth_tokens_enc") or refreshed.get("claude_credentials_enc") or b"") if refreshed else 0
+        return {
+            "profile_id": profile_id,
+            "provider": prov,
+            "ok": cap.ok,
+            "message": cap.message,
+            "bytes": blob_len,
+        }
+
+    @app.post("/admin/profiles/{profile_id}/push-to-relay", dependencies=[admin])
+    async def push_profile_to_relay_route(
+        profile_id: str,
+        body: RelayPushBody | None = None,
+    ) -> dict[str, Any]:
+        cfg = body or RelayPushBody()
+        try:
+            return await relay_bridge.push_profile_to_relay(
+                state.db,
+                profile_id,
+                group_slug=cfg.group_slug,
+                activate=cfg.activate,
+                allow_datacenter_proxy=cfg.allow_datacenter_proxy,
+                max_concurrency=cfg.max_concurrency,
+                sticky_ttl_seconds=cfg.sticky_ttl_seconds,
+            )
+        except relay_bridge.RelayBridgeError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+    @app.post("/admin/relay/push-ready", dependencies=[admin])
+    async def push_ready_to_relay_route(body: RelayBatchPushBody | None = None) -> dict[str, Any]:
+        cfg = body or RelayBatchPushBody()
+        try:
+            return await relay_bridge.push_all_ready_to_relay(
+                state.db,
+                provider=cfg.provider,
+                group_slug=cfg.group_slug,
+                activate=cfg.activate,
+            )
+        except (ValueError, relay_bridge.RelayBridgeError) as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
     @app.post("/admin/profiles/{profile_id}/import-credentials", dependencies=[admin])
     async def import_credentials(profile_id: str, body: ImportCredentials) -> dict[str, Any]:
@@ -861,7 +950,15 @@ def create_app() -> FastAPI:
 
     @app.post("/admin/jobs/import", dependencies=[admin], status_code=201)
     async def import_jobs(body: AccountImport) -> dict[str, Any]:
-        rows, errors = pipeline.parse_import(body.text, default_proxy_template=body.proxy_template)
+        try:
+            norm_prov = providers.normalize_provider(body.provider)
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+        rows, errors = pipeline.parse_import(
+            body.text,
+            default_proxy_template=body.proxy_template,
+            default_provider=norm_prov,
+        )
         created: list[str] = []
         failed = list(errors)
         for row in rows:
@@ -958,6 +1055,12 @@ def create_app() -> FastAPI:
         profile = await state.db.get_profile(profile_id)
         if profile is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "profile not found")
+        prof_provider = providers.normalize_provider(profile.get("provider") or "claude")
+        if prof_provider != "claude" and body.plan_tier != "env_only":
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"profile {body.profile_id} belongs to provider {prof_provider!r}; Claude launcher keys only apply to claude profiles (use push-to-relay for {prof_provider})",
+            )
         await state.db.execute(
             "UPDATE profiles SET upstream_proxy_url = ?, expected_ip = ? WHERE profile_id = ?",
             (body.upstream_proxy_url, body.expected_ip.strip(), profile_id),
@@ -1095,6 +1198,12 @@ def create_app() -> FastAPI:
         profile = await state.db.get_profile(body.profile_id)
         if profile is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "profile not found")
+        prof_provider = providers.normalize_provider(profile.get("provider") or "claude")
+        if prof_provider != "claude" and body.plan_tier != "env_only":
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"profile {body.profile_id} belongs to provider {prof_provider!r}; Claude launcher keys only apply to claude profiles (use push-to-relay for {prof_provider})",
+            )
         card_key = new_card_key()
         tunnel_secret = new_token(18)
         record = {
@@ -1156,6 +1265,12 @@ def create_app() -> FastAPI:
         profile = await state.db.get_profile(profile_id)
         if profile is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "profile not found")
+        prof_provider = providers.normalize_provider(profile.get("provider") or "claude")
+        if prof_provider != "claude" and body.plan_tier != "env_only":
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"profile {body.profile_id} belongs to provider {prof_provider!r}; Claude launcher keys only apply to claude profiles (use push-to-relay for {prof_provider})",
+            )
         return {
             "profile_id": profile_id,
             "primary_proxy_url": profile["upstream_proxy_url"],
@@ -1532,9 +1647,14 @@ def _public_profile(row: dict[str, Any]) -> dict[str, Any]:
     return {
         key: value
         for key, value in row.items()
-        if key not in {"claude_credentials_enc", "fingerprint_json", "upstream_proxy_url"}
+        if key not in {"claude_credentials_enc", "oauth_tokens_enc", "fingerprint_json", "upstream_proxy_url"}
     } | {
-        "has_credentials": _has_real_credentials(row.get("claude_credentials_enc")),
+        "provider": row.get("provider") or "claude",
+        "has_credentials": _has_real_credentials(row.get("claude_credentials_enc"))
+        or _has_real_credentials(row.get("oauth_tokens_enc")),
+        "has_oauth_tokens": _has_real_credentials(row.get("oauth_tokens_enc")),
+        "relay_channel_id": row.get("relay_channel_id"),
+        "relay_synced_at": row.get("relay_synced_at"),
         "local_proxy_port": row.get("local_proxy_port"),
         "expected_ip": row.get("expected_ip"),
     }

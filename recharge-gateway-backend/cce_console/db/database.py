@@ -29,6 +29,7 @@ PROFILE_STATUSES = (
 )
 
 PLAN_TIERS = ("pro", "max_5x", "max_20x", "env_only")
+PROVIDERS = ("claude", "openai", "gemini")
 
 
 def _now_iso() -> str:
@@ -78,6 +79,14 @@ class Database:
             await cursor.close()
             if "active_session_id" not in columns:
                 await self.conn.execute("ALTER TABLE profiles ADD COLUMN active_session_id TEXT")
+            if "provider" not in columns:
+                await self.conn.execute("ALTER TABLE profiles ADD COLUMN provider TEXT NOT NULL DEFAULT 'claude'")
+            if "oauth_tokens_enc" not in columns:
+                await self.conn.execute("ALTER TABLE profiles ADD COLUMN oauth_tokens_enc BLOB")
+            if "relay_channel_id" not in columns:
+                await self.conn.execute("ALTER TABLE profiles ADD COLUMN relay_channel_id INTEGER")
+            if "relay_synced_at" not in columns:
+                await self.conn.execute("ALTER TABLE profiles ADD COLUMN relay_synced_at TIMESTAMP")
             if "last_heartbeat_at" not in columns:
                 await self.conn.execute("ALTER TABLE profiles ADD COLUMN last_heartbeat_at TIMESTAMP")
                 # Rows that are already BUSY have no recorded lease time. Give
@@ -94,6 +103,10 @@ class Database:
             if "warmup_days" not in job_columns:
                 await self.conn.execute(
                     "ALTER TABLE account_jobs ADD COLUMN warmup_days INTEGER NOT NULL DEFAULT 3"
+                )
+            if "provider" not in job_columns:
+                await self.conn.execute(
+                    "ALTER TABLE account_jobs ADD COLUMN provider TEXT NOT NULL DEFAULT 'claude'"
                 )
             if "warmup_completed" not in job_columns:
                 await self.conn.execute(
@@ -168,8 +181,12 @@ class Database:
     # -- profiles ----------------------------------------------------------
 
     async def insert_profile(self, record: dict[str, Any]) -> None:
+        provider = str(record.get("provider") or "claude").strip().lower()
+        if provider not in PROVIDERS:
+            raise ValueError(f"unknown provider: {provider}")
         columns = (
             "profile_id",
+            "provider",
             "batch_id",
             "local_proxy_port",
             "upstream_proxy_url",
@@ -178,21 +195,39 @@ class Database:
             "noise_seed",
             "fingerprint_json",
         )
+        values = (
+            record["profile_id"],
+            provider,
+            record.get("batch_id"),
+            record["local_proxy_port"],
+            record["upstream_proxy_url"],
+            record["expected_ip"],
+            record["os_type"],
+            record["noise_seed"],
+            record["fingerprint_json"],
+        )
         placeholders = ", ".join("?" for _ in columns)
         await self.execute(
             f"INSERT INTO profiles ({', '.join(columns)}) VALUES ({placeholders})",
-            tuple(record[column] for column in columns),
+            values,
         )
 
     async def get_profile(self, profile_id: str) -> dict[str, Any] | None:
         return await self.fetch_one("SELECT * FROM profiles WHERE profile_id = ?", (profile_id,))
 
-    async def list_profiles(self, status: str | None = None) -> list[dict[str, Any]]:
-        if status is None:
-            return await self.fetch_all("SELECT * FROM profiles ORDER BY created_at")
-        return await self.fetch_all(
-            "SELECT * FROM profiles WHERE status = ? ORDER BY created_at", (status,)
-        )
+    async def list_profiles(
+        self, status: str | None = None, *, provider: str | None = None
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if status is not None:
+            clauses.append("status = ?")
+            params.append(status)
+        if provider is not None:
+            clauses.append("COALESCE(provider, 'claude') = ?")
+            params.append(provider)
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        return await self.fetch_all(f"SELECT * FROM profiles{where} ORDER BY created_at", tuple(params))
 
     async def set_status(
         self,
@@ -293,6 +328,23 @@ class Database:
             " ELSE cooldown_until END"
             " WHERE profile_id = ?",
             (blob, profile_id),
+        )
+
+    async def save_oauth_tokens(self, profile_id: str, blob: bytes) -> None:
+        """Store provider-neutral encrypted OAuth tokens JSON for Relay pool sync."""
+        await self.execute(
+            "UPDATE profiles SET oauth_tokens_enc = ?,"
+            " status = CASE WHEN status IN ('AUTH_EXPIRED', 'IDLE') THEN 'IDLE' ELSE status END,"
+            " cooldown_until = CASE WHEN status IN ('AUTH_EXPIRED', 'IDLE') THEN NULL"
+            " ELSE cooldown_until END"
+            " WHERE profile_id = ?",
+            (blob, profile_id),
+        )
+
+    async def mark_relay_synced(self, profile_id: str, channel_id: int) -> None:
+        await self.execute(
+            "UPDATE profiles SET relay_channel_id = ?, relay_synced_at = ? WHERE profile_id = ?",
+            (int(channel_id), _now_iso(), profile_id),
         )
 
     async def used_ports(self) -> set[int]:

@@ -18,7 +18,7 @@ from typing import Any, AsyncIterator
 
 from camoufox.async_api import AsyncCamoufox
 
-from core.profile_manager import ProfileManager
+from core.profile_manager import ProfileManager, check_host_font_coverage
 from core.proxy_inspector import ProxyGeoInfo, ProxyInspector
 from db.database import Database
 from util.ids import new_token
@@ -176,6 +176,7 @@ class BrowserPool:
             "profile_id": profile_id,
             "passed": all(checks.values()),
             "checks": checks,
+            "font_coverage": check_host_font_coverage(stored.os_type),
             "observed": {**observed, "navigator": navigator},
             "expected_ip": profile["expected_ip"],
         }

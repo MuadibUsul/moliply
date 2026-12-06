@@ -95,7 +95,31 @@ class ProxyGeoInfo:
 # Hosting/cloud ASNs and wording, as a second opinion next to the `hosting`
 # flag: `ip-api` marks plenty of resold datacenter space as clean.
 HOSTING_MARKERS = (
-    "hosting", "datacenter", "data center", "cloud", "vps", "server", "colo", "amazon", "digitalocean",
+    "hosting",
+    "datacenter",
+    "data center",
+    "cloud",
+    "vps",
+    "server",
+    "colo",
+    "amazon",
+    "digitalocean",
+    "ovh",
+    "hetzner",
+    "vultr",
+    "choopa",
+    "contabo",
+    "linode",
+    "akamai connected",
+    "m247",
+    "datacamp",
+    "leaseweb",
+    "oracle",
+    "google cloud",
+    "alibaba",
+    "tencent",
+    "scaleway",
+    "kamatera",
 )
 # Resold space is announced by a wildcard APNIC/RIPE aggregate (`...-RIPE`,
 # `AFRINIC-ERX-...`) instead of the ISP itself. Not disqualified -- just not
@@ -150,6 +174,27 @@ def grade_proxy(geo: ProxyGeoInfo) -> dict[str, Any]:
         "bad": "不建议用",
     }[grade]
     return {"grade": grade, "score": max(0, score), "verdict": verdict, "reasons": reasons}
+
+
+def is_datacenter_or_dirty_isp(geo: ProxyGeoInfo | dict[str, Any] | None) -> tuple[bool, str]:
+    """Hard anti-ban check catching both `is_hosting=True` and resold cloud/VPS ASNs."""
+    if not geo:
+        return False, ""
+    if isinstance(geo, ProxyGeoInfo):
+        is_hosting = geo.is_hosting
+        isp = geo.isp
+        asn = geo.asn
+    else:
+        is_hosting = bool(geo.get("is_hosting"))
+        isp = str(geo.get("isp") or "")
+        asn = str(geo.get("asn") or "")
+    if is_hosting:
+        return True, f"出口被标记为机房/云主机 IP（ISP={isp or 'unknown'}）"
+    haystack = f"{isp} {asn}".lower()
+    for marker in HOSTING_MARKERS:
+        if marker in haystack:
+            return True, f"出口 ASN/ISP 命中机房服务商特征（{marker}: {isp or asn}）"
+    return False, ""
 
 
 def locale_for_country(country_code: str | None) -> str:

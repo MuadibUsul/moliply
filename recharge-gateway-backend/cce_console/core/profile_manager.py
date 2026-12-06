@@ -44,6 +44,9 @@ SCRUB_DIRS = (
     "datareporting",
     "saved-telemetry-pings",
     "storage/default/https+++*.claude.ai/cache",
+    "storage/default/https+++*.chatgpt.com/cache",
+    "storage/default/https+++*.openai.com/cache",
+    "storage/default/https+++*.google.com/cache",
 )
 
 # Kept: cookie jar, local prefs and the fingerprint-bearing user.js.
@@ -69,7 +72,14 @@ TRACE_TABLES = {
 }
 
 # Cropped largest-first, and only when the profile is over the ceiling.
-CROP_DIRS = ("storage/default/https+++*.claude.ai", "storage", "places.sqlite-wal")
+CROP_DIRS = (
+    "storage/default/https+++*.claude.ai",
+    "storage/default/https+++*.chatgpt.com",
+    "storage/default/https+++*.openai.com",
+    "storage/default/https+++*.google.com",
+    "storage",
+    "places.sqlite-wal",
+)
 
 # Hard per-profile budget from the spec.
 DISK_CEILING = 10 * 1024 * 1024
@@ -138,6 +148,46 @@ def noise_seed_for(profile_id: str) -> int:
     """Deterministic 32-bit seed. Same id => same seed, forever."""
     digest = hashlib.sha256(profile_id.encode("utf-8")).hexdigest()
     return int(digest[:8], 16)
+
+
+def check_host_font_coverage(os_type: str = "macos") -> dict[str, Any]:
+    """Check host font directories so Linux servers emulating Win/macOS spot missing font packs."""
+    font_dirs = (
+        Path("/usr/share/fonts"),
+        Path("/usr/local/share/fonts"),
+        Path.home() / ".fonts",
+        Path("C:/Windows/Fonts"),
+        Path("/System/Library/Fonts"),
+    )
+    found_files = 0
+    has_liberation_or_ms = False
+    has_noto_or_dejavu = False
+    for root in font_dirs:
+        if not root.is_dir():
+            continue
+        try:
+            for item in root.rglob("*"):
+                if item.suffix.lower() in {".ttf", ".otf", ".ttc"}:
+                    found_files += 1
+                    low = item.name.lower()
+                    if any(k in low for k in ("liberation", "arial", "times", "segoe", "calibri", "sfpro", "helvetica")):
+                        has_liberation_or_ms = True
+                    if any(k in low for k in ("noto", "dejavu", "ubuntu")):
+                        has_noto_or_dejavu = True
+                    if found_files >= 80 and has_liberation_or_ms and has_noto_or_dejavu:
+                        break
+        except OSError:
+            continue
+    ok = found_files >= 10 and (has_liberation_or_ms or has_noto_or_dejavu)
+    warning = ""
+    if not ok:
+        warning = f"宿主机字体文件偏少（检测到 {found_files} 个），模拟 {os_type} 时建议安装 fonts-liberation / fonts-noto-core / ttf-mscorefonts 以防 Canvas 字体指纹暴露"
+    return {
+        "ok": ok,
+        "font_files_sampled": found_files,
+        "has_desktop_families": has_liberation_or_ms,
+        "warning": warning,
+    }
 
 
 def host_core_count() -> int:
@@ -255,7 +305,11 @@ class ProfileManager:
         expected_ip: str = "",
         os_type: str = "macos",
         batch_id: str | None = None,
+        provider: str = "claude",
     ) -> dict[str, Any]:
+        norm_provider = (provider or "claude").strip().lower()
+        if norm_provider not in {"claude", "openai", "gemini"}:
+            raise ProfileError(f"provider must be claude/openai/gemini, got {provider!r}")
         if os_type not in SUPPORTED_OS:
             raise ProfileError(f"os_type must be one of {SUPPORTED_OS}, got {os_type!r}")
         if await self._db.get_profile(profile_id) is not None:
@@ -277,6 +331,7 @@ class ProfileManager:
 
         record = {
             "profile_id": profile_id,
+            "provider": norm_provider,
             "batch_id": batch_id,
             "local_proxy_port": port,
             "upstream_proxy_url": upstream_proxy_url,
